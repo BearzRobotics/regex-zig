@@ -1,6 +1,6 @@
 # Architecture
 
-How regex-zig is put together as of version 0.5.0. Design decisions and their reasons are in `docs/decisions/`; the requirements are in `SPEC.md`.
+How regex-zig is put together as of version 0.6.0. Design decisions and their reasons are in `docs/decisions/`; the requirements are in `SPEC.md`.
 
 ## Overview
 

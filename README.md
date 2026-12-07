@@ -57,7 +57,7 @@ Add it to another project with `zig fetch --save` and `b.dependency("regex", .{}
 
 ## Future work
 
-Not in 0.5.0; recorded as known limitations in `CHANGELOG.md`.
+Not yet supported; recorded as known limitations in `CHANGELOG.md`.
 
 - A required-substring prefilter, and SIMD prefilters beyond the byte and prefix scans.
 - Perl's priority in lazy loops that can match empty, on the linear-time engines.
