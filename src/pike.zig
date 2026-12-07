@@ -148,15 +148,28 @@ pub const Pike = struct {
     /// Leftmost match at or after `from`: the capture registers (2 per
     /// group, group 0 first), valid until the next call, or null.
     pub fn find(p: *Pike, hay: []const u8, from: usize) ?[]const usize {
+        return p.search(hay, from, false);
+    }
+
+    /// As `find`, but only a match that starts at `at`.
+    pub fn matchAt(p: *Pike, hay: []const u8, at: usize) ?[]const usize {
+        return p.search(hay, at, true);
+    }
+
+    fn search(p: *Pike, hay: []const u8, from: usize, anchored: bool) ?[]const usize {
         if (from > hay.len) return null;
+        if (anchored) {
+            if (!p.startAllowed(hay, from)) return null;
+            if (p.first_bytes) |set| if (from == hay.len or !set.has(hay[from])) return null;
+        }
         p.clist.reset();
         p.nlist.reset();
         var matched = false;
         var pos = from;
         while (true) {
-            if (!matched and p.startAllowed(hay, pos)) {
+            if (!matched and (!anchored or pos == from) and p.startAllowed(hay, pos)) {
                 // With nothing running, skip positions that cannot start a match.
-                if (p.clist.nthreads == 0) if (p.first_bytes) |set| {
+                if (!anchored and p.clist.nthreads == 0) if (p.first_bytes) |set| {
                     // Closures that died on an assertion leave visited marks
                     // behind. They belong to this position; the skip may move.
                     p.clist.reset();
@@ -168,7 +181,7 @@ pub const Pike = struct {
                 p.addThread(&p.clist, 0, pos, hay, from);
             }
             if (p.clist.nthreads == 0) {
-                if (matched or pos >= hay.len) break;
+                if (matched or anchored or pos >= hay.len) break;
                 // The failed start (for example an assertion) still marked
                 // instructions as visited; those marks belong to this position.
                 p.clist.reset();

@@ -135,6 +135,25 @@ pub const Searcher = struct {
         return s.findBacktrack(hay, from, false);
     }
 
+    /// The match that starts exactly at `at`, or null. The text before `at`
+    /// is still seen by `^`, `\b` and look-behind. Costs only what that one
+    /// attempt needs, so a caller can try positions in any order (searching
+    /// backwards, say). The Match is valid until the next call.
+    pub fn matchAt(s: *Searcher, hay: []const u8, at: usize) MatchError!?Match {
+        if (at > hay.len) return null;
+        if (s.pike) |*vm| {
+            const regs = vm.matchAt(hay, at) orelse return null;
+            return .{ .regs = regs };
+        }
+        if (s.prog.utf8 and at < hay.len and hay[at] & 0xC0 == 0x80) return null;
+        if (s.prog.first_bytes) |set| if (at == hay.len or !set.has(hay[at])) return null;
+        s.steps = 0;
+        @memset(s.regs, unset);
+        s.stack.clearRetainingCapacity();
+        if (try s.run(hay, at, at, false)) return .{ .regs = s.captureRegs() };
+        return null;
+    }
+
     /// With `any`, the first match found will do, even in leftmost-longest
     /// mode: only whether there is one matters.
     fn findBacktrack(s: *Searcher, hay: []const u8, from: usize, any: bool) MatchError!?Match {

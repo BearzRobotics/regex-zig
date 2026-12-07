@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+- `Searcher.matchAt(hay, at)`: the match that starts exactly at `at`, with the text before it still seen by `^`, `\b` and look-behind. For searching backwards and for tokenizers, where `find` would scan on past the position.
+
+Nothing else changes.
+
 ## 0.5.0
 
 Bug-fix release from an audit of 0.4.0. **Some patterns now behave differently or are refused**; read "Behaviour changes" before upgrading.

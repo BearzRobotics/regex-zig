@@ -2282,3 +2282,30 @@ test "line search gives the same lines from a slice and from a stream" {
         }
     }
 }
+
+test "matchAt is find restricted to one start" {
+    const patterns = [_][]const u8{ "a", "ab|a", "a*", "x*", "^b", "a$", "\\bfoo\\b", "(a+)(b?)", "[0-9]+", "(?i)AB", ".", "(?:a|ab)(?:c|bcd)(d*)" };
+    const hays = [_][]const u8{ "", "a", "abab", "xxaabcd 12 foo food", "b\nb a", "\xc3\xa9a\x80ab" };
+    for ([_]regex.Engine{ .auto, .pike, .backtrack }) |engine| {
+        for ([_]bool{ false, true }) |utf8_mode| {
+            for (patterns) |pattern| {
+                var re = try regex.Regex.compile(gpa, pattern, .{ .engine = engine, .utf8 = utf8_mode }, null);
+                defer re.deinit(gpa);
+                var find = try re.searcher(gpa);
+                defer find.deinit();
+                var at = try re.searcher(gpa);
+                defer at.deinit();
+                for (hays) |hay| {
+                    for (0..hay.len + 2) |pos| {
+                        var want: ?[2]usize = null;
+                        if (pos <= hay.len) if (try find.find(hay, pos)) |m| {
+                            if (m.start() == pos) want = .{ m.start(), m.end() };
+                        };
+                        const got: ?[2]usize = if (try at.matchAt(hay, pos)) |m| .{ m.start(), m.end() } else null;
+                        try std.testing.expectEqual(want, got);
+                    }
+                }
+            }
+        }
+    }
+}
