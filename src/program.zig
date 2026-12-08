@@ -69,6 +69,7 @@ pub const Engine = enum {
 /// What the compiler needs beyond the AST.
 pub const Settings = struct {
     utf8: bool = false,
+    unicode: bool = false,
     /// Leftmost-longest instead of leftmost-first (POSIX syntaxes).
     longest: bool = false,
     engine: Engine = .auto,
@@ -110,6 +111,8 @@ pub const Program = struct {
     names: []const parse.Name,
     /// Matching is over UTF-8: start positions inside a character are skipped.
     utf8: bool,
+    /// `\b` and case-insensitive back-references follow Unicode.
+    unicode: bool,
     longest: bool,
     /// The engine `find` uses: .backtrack, .pike or .dfa, never .auto.
     engine: Engine,
@@ -807,7 +810,7 @@ pub fn compile(gpa: std.mem.Allocator, parsed: parse.Parsed, limits: parse.Limit
     var reverse_nfa: ?Nfa = null;
     errdefer if (reverse_nfa) |n| n.deinit(gpa);
     if (nfa != null and (settings.engine == .auto or settings.engine == .dfa)) {
-        if (dfaEligible(parsed.root, settings.utf8 and unicode.enabled)) {
+        if (dfaEligible(parsed.root, settings.unicode and unicode.enabled)) {
             if (build(gpa, parsed, limits, settings.utf8, true, true, diag)) |b| {
                 reverse_nfa = .{ .insts = b.insts, .sets = b.sets };
                 gpa.free(b.cp_sets);
@@ -852,6 +855,7 @@ pub fn compile(gpa: std.mem.Allocator, parsed: parse.Parsed, limits: parse.Limit
         .reg_count = 2 * (parsed.group_count + 1) + parsed.group_count + bt.loop_slots,
         .names = names,
         .utf8 = settings.utf8,
+        .unicode = settings.unicode,
         .longest = settings.longest,
         .engine = if (reverse_nfa != null) .dfa else if (nfa != null) .pike else .backtrack,
         .nfa = nfa,

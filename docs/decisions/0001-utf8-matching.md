@@ -159,3 +159,13 @@ Verification done while generating: the General_Category tables partition the 1,
 **Look-behind.** `fixedWidth` now accepts a character set whose members all encode to the same length, so `(?i)(?<=é)` and `(?<=[à-ü])` work in `utf8` mode. A case-insensitive `(?<=k)` or `(?<=s)` is rejected (the variants are 1 and 3, or 1 and 2, bytes). Per-length alternatives would lift this; not done.
 
 **Testing.** Orbit invariants (every row ascending, every member finds its row), the examples above, both byte-mode and tables-off behaviour.
+
+## 12. `Options.unicode` (0.7.0)
+
+**Problem.** `utf8` chose two things at once: how text is cut into characters, and what the classes mean. dksh needs `.` to match a whole character but `\w \d \s \b` and case folding to stay ASCII unless a script asks for Unicode.
+
+**Decision.** A second option, `unicode: bool = true`, used only with `utf8`. `false` gives the class, boundary and folding behaviour of a `-Dunicode_tables=false` build, chosen per pattern. `\p{..}` stays available, since it names a Unicode set explicitly.
+
+**Alternatives.** Accepting `(?-u)` in the Rust dialect would cover one dialect only and allow mixing within a pattern, which the parser and the `\b` assertion do not support today. Rewriting `\w` to `[0-9A-Za-z_]` in the caller cannot express `\b` or case folding.
+
+**Consequences.** The default is unchanged. With `unicode = false`, `\b` no longer needs to decode characters, so such patterns can run on the lazy DFA.

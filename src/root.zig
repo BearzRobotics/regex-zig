@@ -41,11 +41,16 @@ pub const Options = struct {
     /// Match over UTF-8: the pattern must be valid UTF-8, and `.`, classes,
     /// negation and `\x{...}` work on Unicode scalar values. Invalid UTF-8 in
     /// the haystack never matches `.` or a class and never causes a crash.
-    /// Also makes `\p{..}`, `\w \d \s \b` and the common POSIX classes
-    /// Unicode-aware, and `ignore_case` / `(?i)` uses Unicode simple case
-    /// folding. See docs/decisions/0001-utf8-matching.md for what is not
+    /// Also allows `\p{..}`. See `unicode` for the classes and case folding,
+    /// and docs/decisions/0001-utf8-matching.md for what is not
     /// covered (full case folding).
     utf8: bool = false,
+    /// With `utf8`: `\w \d \s \b` and the common POSIX classes are
+    /// Unicode-aware, and `ignore_case` / `(?i)` uses Unicode simple case
+    /// folding. Set to false to keep all of those ASCII-only while still
+    /// matching whole characters; `\p{..}` keeps working. Ignored without
+    /// `utf8`.
+    unicode: bool = true,
     limits: Limits = .{},
     /// Which engine runs the pattern. `.auto` picks the Pike VM (linear
     /// time) unless the pattern needs the backtracker; `.backtrack` and
@@ -60,6 +65,7 @@ pub const Regex = struct {
     fn compileParsed(gpa: std.mem.Allocator, parsed: parse.Parsed, options: Options, d: *Diagnostic) Error!Regex {
         const prog = try program.compile(gpa, parsed, options.limits, .{
             .utf8 = options.utf8,
+            .unicode = options.utf8 and options.unicode,
             .longest = options.dialect == .posix_ere or options.dialect == .posix_bre,
             .engine = options.engine,
         }, d);
@@ -75,7 +81,7 @@ pub const Regex = struct {
         const d = diag orelse &scratch;
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
-        const parsed = try parse.parse(arena_state.allocator(), gpa, pattern, options.dialect, options.ignore_case, options.utf8, options.limits, d);
+        const parsed = try parse.parse(arena_state.allocator(), gpa, pattern, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, d);
         return compileParsed(gpa, parsed, options, d);
     }
 
@@ -123,7 +129,7 @@ pub const RegexSet = struct {
         const d = diag orelse &scratch;
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
-        const parsed = try parse.parseSet(arena_state.allocator(), gpa, patterns, options.dialect, options.ignore_case, options.utf8, options.limits, d);
+        const parsed = try parse.parseSet(arena_state.allocator(), gpa, patterns, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, d);
         const each = try gpa.alloc(Regex, patterns.len);
         var done: usize = 0;
         errdefer {

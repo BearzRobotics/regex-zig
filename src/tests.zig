@@ -2309,3 +2309,57 @@ test "matchAt is find restricted to one start" {
         }
     }
 }
+
+// ---- utf8 mode with Options.unicode = false ----------------------------------
+
+const ascii_u8: regex.Options = .{ .utf8 = true, .unicode = false };
+
+test "unicode=false: characters stay whole" {
+    try expectSpanOpts("^.$", "é", .{ 0, 2 }, ascii_u8);
+    try expectSpanOpts("^[^a]$", "☺", .{ 0, 3 }, ascii_u8);
+    try expectSpanOpts("[à-ü]+", "xéüy", .{ 1, 5 }, ascii_u8);
+}
+
+test "unicode=false: classes are ASCII" {
+    try expectSpanOpts("\\w+", "naïve", .{ 0, 2 }, ascii_u8);
+    try expectSpanOpts("\\d", "٣", null, ascii_u8);
+    try expectSpanOpts("\\s", "\u{a0}", null, ascii_u8);
+    try expectSpanOpts("^\\W$", "é", .{ 0, 2 }, ascii_u8);
+    try expectSpanOpts("^\\D\\S$", "٣é", .{ 0, 4 }, ascii_u8);
+    try expectSpanOpts("[[:alpha:]]+", "éab", .{ 2, 4 }, ascii_u8);
+    try expectSpanOpts("^[[:^alpha:]]$", "é", .{ 0, 2 }, ascii_u8);
+}
+
+test "unicode=false: word boundaries are ASCII" {
+    try expectSpanOpts("\\bve", "naïve", .{ 4, 6 }, ascii_u8);
+    try expectSpanOpts("na\\b", "naïve", .{ 0, 2 }, ascii_u8);
+    // A position inside a character is still never a match start.
+    try expectSpanOpts("\\B", "é", .{ 0, 0 }, ascii_u8);
+}
+
+test "unicode=false: case folding is ASCII" {
+    const opts: regex.Options = .{ .utf8 = true, .unicode = false, .ignore_case = true };
+    try expectSpanOpts("a", "A", .{ 0, 1 }, opts);
+    try expectSpanOpts("é", "É", null, opts);
+    try expectSpanOpts("é", "é", .{ 0, 2 }, opts);
+    try expectSpanOpts("[é]", "É", null, opts);
+    try expectSpanOpts("k", "\u{212A}", null, opts);
+    try expectSpanOpts("(k)\\1", "k\u{212A}", null, opts);
+    try expectSpanOpts("(k)\\1", "kK", .{ 0, 2 }, opts);
+}
+
+test "unicode=false: \\p still works" {
+    if (!unicode.enabled) return error.SkipZigTest;
+    try expectSpanOpts("\\p{Greek}+", "abαβ", .{ 2, 6 }, ascii_u8);
+    try expectSpanOpts("\\w\\p{L}", "aé", .{ 0, 3 }, ascii_u8);
+}
+
+test "unicode=false: pattern sets and the Rust dialect" {
+    const opts: regex.Options = .{ .dialect = .rust, .utf8 = true, .unicode = false };
+    try expectSpanOpts("\\w+$", "é ok", .{ 3, 5 }, opts);
+    var set = try regex.RegexSet.compile(gpa, &.{ "\\d", "x\\b" }, opts, null);
+    defer set.deinit(gpa);
+    const hit = try set.matchedPatterns(gpa, "٣ xé");
+    defer gpa.free(hit);
+    try std.testing.expectEqualSlices(usize, &.{1}, hit);
+}

@@ -10,17 +10,17 @@ const unicode = @import("unicode.zig");
 
 /// True if the assertion holds at `pos`. `search_start` is where this
 /// search began (for \\G).
-pub fn check(a: ast.Assertion, hay: []const u8, pos: usize, search_start: usize, utf8_mode: bool) bool {
+pub fn check(a: ast.Assertion, hay: []const u8, pos: usize, search_start: usize, unicode_mode: bool) bool {
     return switch (a) {
         .line_start => pos == 0 or hay[pos - 1] == '\n',
         .line_end => pos == hay.len or hay[pos] == '\n',
         .text_start => pos == 0,
         .text_end => pos == hay.len,
         .text_end_or_final_newline => pos == hay.len or (pos + 1 == hay.len and hay[pos] == '\n'),
-        .word_boundary => wordBefore(hay, pos, utf8_mode) != wordAfter(hay, pos, utf8_mode),
-        .not_word_boundary => wordBefore(hay, pos, utf8_mode) == wordAfter(hay, pos, utf8_mode),
-        .word_start => !wordBefore(hay, pos, utf8_mode) and wordAfter(hay, pos, utf8_mode),
-        .word_end => wordBefore(hay, pos, utf8_mode) and !wordAfter(hay, pos, utf8_mode),
+        .word_boundary => wordBefore(hay, pos, unicode_mode) != wordAfter(hay, pos, unicode_mode),
+        .not_word_boundary => wordBefore(hay, pos, unicode_mode) == wordAfter(hay, pos, unicode_mode),
+        .word_start => !wordBefore(hay, pos, unicode_mode) and wordAfter(hay, pos, unicode_mode),
+        .word_end => wordBefore(hay, pos, unicode_mode) and !wordAfter(hay, pos, unicode_mode),
         .search_start => pos == search_start,
     };
 }
@@ -49,16 +49,16 @@ pub fn decodeBefore(hay: []const u8, pos: usize) ?Decoded {
     return if (start + d.len == pos) d else null;
 }
 
-fn wordBefore(hay: []const u8, pos: usize, utf8_mode: bool) bool {
+fn wordBefore(hay: []const u8, pos: usize, unicode_mode: bool) bool {
     if (pos == 0) return false;
-    if (!utf8_mode or hay[pos - 1] < 0x80) return ByteSet.isWordByte(hay[pos - 1]);
+    if (!unicode_mode or hay[pos - 1] < 0x80) return ByteSet.isWordByte(hay[pos - 1]);
     const d = decodeBefore(hay, pos) orelse return false;
     return unicode.isWord(d.cp);
 }
 
-fn wordAfter(hay: []const u8, pos: usize, utf8_mode: bool) bool {
+fn wordAfter(hay: []const u8, pos: usize, unicode_mode: bool) bool {
     if (pos >= hay.len) return false;
-    if (!utf8_mode or hay[pos] < 0x80) return ByteSet.isWordByte(hay[pos]);
+    if (!unicode_mode or hay[pos] < 0x80) return ByteSet.isWordByte(hay[pos]);
     const d = decodeAt(hay, pos) orelse return false;
     return unicode.isWord(d.cp);
 }

@@ -62,6 +62,8 @@ variable-length look-behind, conditionals, recursion, callouts. Without
 - **Empty matches in iteration**: after an empty match the next search starts
   one character later, so a non-empty match at that position is not reported
   (`|a` on `a`).
+- `Options.unicode = false` keeps `\w \d \s \b`, POSIX classes and case folding
+  ASCII-only in `utf8` mode.
 - Byte matching by default: `.` consumes one byte and `(?i)` folds ASCII only.
 - Full case folding (ß to ss) and `\p{Script_Extensions}` are not supported.
   `punct`, `cntrl`, `print`, `graph`, `xdigit`, `ascii` and `\h` stay ASCII.

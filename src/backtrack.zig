@@ -353,7 +353,7 @@ pub const Searcher = struct {
                     try s.setReg(2 * g.group + 1, pos);
                     pc += 1;
                 },
-                .assertion => |a| if (context.check(a, hay, pos, search_start, s.prog.utf8)) {
+                .assertion => |a| if (context.check(a, hay, pos, search_start, s.prog.unicode)) {
                     pc += 1;
                 } else {
                     ok = false;
@@ -365,7 +365,7 @@ pub const Searcher = struct {
                     if (a == unset or e == unset) {
                         ok = false;
                     } else {
-                        const r = backref(hay, a, e, pos, b.ignore_case, s.prog.utf8);
+                        const r = backref(hay, a, e, pos, b.ignore_case, s.prog.unicode);
                         // Checked before the next instruction.
                         s.steps +|= r.compared / compare_bytes_per_step;
                         if (r.len) |n| {
@@ -434,10 +434,10 @@ const BackrefResult = struct {
 };
 
 /// Compares the text at `pos` with the captured text hay[a..e].
-/// Case-insensitive comparison in utf8 mode works on characters (simple case
+/// Case-insensitive comparison in Unicode mode works on characters (simple case
 /// folding), so the two texts may differ in byte length.
-fn backref(hay: []const u8, a: usize, e: usize, pos: usize, ignore_case: bool, utf8_mode: bool) BackrefResult {
-    if (!ignore_case or !utf8_mode) {
+fn backref(hay: []const u8, a: usize, e: usize, pos: usize, ignore_case: bool, unicode_mode: bool) BackrefResult {
+    if (!ignore_case or !unicode_mode) {
         const len = e - a;
         if (hay.len - pos < len) return .{ .len = null, .compared = 0 };
         // In chunks, so a mismatch reports how far the comparison got.

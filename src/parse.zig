@@ -135,6 +135,8 @@ const Parser = struct {
     pos: usize = 0,
     dialect: Dialect,
     utf8: bool,
+    /// Classes and case folding follow Unicode (only ever set with `utf8`).
+    unicode_mode: bool,
     limits: Limits,
     flags: Flags,
     depth: u32 = 0,
@@ -235,7 +237,7 @@ const Parser = struct {
 
     /// A literal scalar value. Outside utf8 mode `cp` is always a byte.
     fn literalCp(p: *Parser, cp: u21) Error!*const Node {
-        if (p.flags.ignore_case and p.utf8 and unicode.enabled and unicode.orbit(cp) != null) {
+        if (p.flags.ignore_case and p.unicode_mode and unicode.enabled and unicode.orbit(cp) != null) {
             // Case-insensitive: the character and its case variants.
             var cls: Class = .{};
             try p.classAddCp(&cls, cp);
@@ -335,12 +337,12 @@ const Parser = struct {
         return cls;
     }
 
-    /// Adds the case variants of every member of `cls`. In utf8 mode with the
+    /// Adds the case variants of every member of `cls`. In Unicode mode with the
     /// Unicode tables this is simple case folding (so `k` brings in KELVIN
     /// SIGN); otherwise only ASCII letters are folded. Full folding, where one
     /// character folds to several (ß to ss), is not supported.
     fn classFoldCase(p: *Parser, cls: *Class) Error!void {
-        if (!p.utf8 or !unicode.enabled) {
+        if (!p.unicode_mode or !unicode.enabled) {
             cls.bytes.addAsciiCaseCounterparts();
             return;
         }
@@ -841,8 +843,8 @@ const Parser = struct {
     /// The class for \d \w \s \h and their negations, or null for any other letter.
     fn classEscape(p: *Parser, c: u8) Error!?Class {
         var s: ByteSet = .{};
-        if (p.utf8 and unicode.enabled) {
-            // Unicode-aware in utf8 mode (UTS #18, Annex C).
+        if (p.unicode_mode and unicode.enabled) {
+            // Unicode-aware (UTS #18, Annex C).
             const table: ?unicode.Table = switch (std.ascii.toLower(c)) {
                 'd' => unicode.digit,
                 'w' => unicode.word,
@@ -1350,7 +1352,7 @@ const Parser = struct {
         if (neg) name = name[1..];
         // Only letters can be a class name; anything else is not this syntax.
         for (name) |ch| if (!std.ascii.isAlphabetic(ch)) return null;
-        if (p.utf8 and unicode.enabled) if (try p.posixUnicodeClass(name, neg)) |cls| {
+        if (p.unicode_mode and unicode.enabled) if (try p.posixUnicodeClass(name, neg)) |cls| {
             p.pos = end + 2;
             return cls;
         };
@@ -1422,6 +1424,7 @@ pub fn parse(
     dialect: Dialect,
     ignore_case: bool,
     utf8: bool,
+    unicode_mode: bool,
     limits: Limits,
     diag: *Diagnostic,
 ) Error!Parsed {
@@ -1443,6 +1446,7 @@ pub fn parse(
         .src = pattern,
         .dialect = dialect,
         .utf8 = utf8,
+        .unicode_mode = unicode_mode,
         .limits = limits,
         .flags = .{ .ignore_case = ignore_case, .line_anchors = dialect == .oniguruma, .dot_all = dialect == .posix_ere or dialect == .posix_bre },
         .diag = diag,
@@ -1487,12 +1491,13 @@ pub fn parseSet(
     dialect: Dialect,
     ignore_case: bool,
     utf8: bool,
+    unicode_mode: bool,
     limits: Limits,
     diag: *Diagnostic,
 ) Error!Parsed {
     var alts: std.ArrayList(*const Node) = .empty;
     for (patterns, 0..) |pat, i| {
-        const one = parse(arena, gpa, pat, dialect, ignore_case, utf8, limits, diag) catch |e| {
+        const one = parse(arena, gpa, pat, dialect, ignore_case, utf8, unicode_mode, limits, diag) catch |e| {
             diag.pattern = i;
             return e;
         };

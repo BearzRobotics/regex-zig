@@ -87,6 +87,7 @@ pub const Pike = struct {
     first_bytes: ?ByteSet,
     ncap: usize,
     utf8: bool,
+    unicode: bool,
     longest: bool,
     clist: List,
     nlist: List,
@@ -123,6 +124,7 @@ pub const Pike = struct {
             .first_bytes = prog.first_bytes,
             .ncap = ncap,
             .utf8 = prog.utf8,
+            .unicode = prog.unicode,
             .longest = prog.longest,
             .clist = clist,
             .nlist = nlist,
@@ -254,7 +256,7 @@ pub const Pike = struct {
                             pc += 1;
                         },
                         .assertion => |a| {
-                            if (!context.check(a, hay, pos, search_start, p.utf8)) break;
+                            if (!context.check(a, hay, pos, search_start, p.unicode)) break;
                             pc += 1;
                         },
                         .byte, .any, .any_nl, .set, .match => {

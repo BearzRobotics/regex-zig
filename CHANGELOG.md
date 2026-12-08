@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+### Added
+- `Options.unicode` (default `true`). With `utf8`, setting it to `false` keeps `\w \d \s \b`, the POSIX classes and case folding ASCII-only while `.`, classes and negation still match whole characters. `\p{..}` keeps working. It also compiles faster, because no Unicode class tables are expanded.
+
+The default behaves as 0.6.0 did.
+
 ## 0.6.0
 
 ### Added

@@ -5,7 +5,7 @@ How regex-zig is put together as of version 0.6.0. Design decisions and their re
 ## Overview
 
 ```
- pattern text + Options (dialect, utf8, ignore_case, limits, engine)
+ pattern text + Options (dialect, utf8, unicode, ignore_case, limits, engine)
         |
    [ parse.zig ]   one Parser, five dialects, validates UTF-8 in utf8 mode
         |  AST (ast.zig): byte, any, set, cp_set, concat, alt, repeat,
