@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- License changed to `LGPL-2.1-or-later WITH Simple-Library-Usage-exception`.
+
 ## 0.7.0
 
 ### Added

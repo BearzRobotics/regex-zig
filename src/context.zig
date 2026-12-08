@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! Context checks shared by the matching engines: empty-width assertions and
 //! UTF-8 decoding around a position. They look at the whole haystack, so
 //! they behave the same in every engine.

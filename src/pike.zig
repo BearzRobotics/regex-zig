@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! Pike VM: runs the NFA program (program.zig, `Nfa`) over the haystack one
 //! byte at a time, keeping every live thread, so the work is bounded by
 //! (program size) x (input size) whatever the pattern. See

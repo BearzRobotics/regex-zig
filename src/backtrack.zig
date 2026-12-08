@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! `Searcher`, which runs a compiled program on whichever engine it was built
 //! for, and the backtracking VM for patterns that need back-references,
 //! look-around, atomic groups or possessive quantifiers (SPEC §2.3). The VM

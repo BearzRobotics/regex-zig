@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! Convenience operations built on Searcher.find: iteration, counting,
 //! replacement and splitting. They are re-exported as Searcher methods.
 //!

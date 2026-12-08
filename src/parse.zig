@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! Parser for the Perl-style syntax family. Five dialects share one parser:
 //!
 //!   * .perl       — Perl/PCRE flavour: `^`/`$` match at text boundaries unless

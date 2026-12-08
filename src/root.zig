@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! regex-zig: a pure-Zig regular-expression library (see SPEC.md).
 //!
 //! Five syntaxes (Perl, Oniguruma, POSIX ERE and BRE, Rust); a lazy DFA and a

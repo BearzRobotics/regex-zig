@@ -72,9 +72,13 @@ Not yet supported; recorded as known limitations in `CHANGELOG.md`.
 
 Copyright (c) 2026 Dakota James Owen Keeler.
 
-regex-zig is free software under the GNU Library General Public License, version 2
-or (at your option) any later version (`LGPL-2.0-or-later`). It comes with no
-warranty. See `LICENSE`.
+regex-zig is free software under the GNU Lesser General Public License, version
+2.1 or (at your option) any later version, with the Simple Library Usage
+Exception (`LGPL-2.1-or-later WITH Simple-Library-Usage-exception`).
+The exception lets you link it, also statically, into a program under terms of
+your choice, if you give prominent notice that the program uses regex-zig, and
+include its copyright notice among any the program displays. It comes with no
+warranty. See `LICENSE`. Releases 0.5.0 to 0.7.0 were published under LGPL-2.0-or-later.
 
 `src/unicode_tables.zig` is generated from the Unicode Character Database and
 keeps the Unicode License.

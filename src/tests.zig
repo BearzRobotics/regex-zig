@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.0-or-later
+// SPDX-License-Identifier: LGPL-2.1-or-later WITH Simple-Library-Usage-exception
 //! Behaviour, differential, reference, fuzz, limit and allocation-failure
 //! tests for the parser and all engines. Expected results follow the dialect
 //! pages in docs/compatibility/.
