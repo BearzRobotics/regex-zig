@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - License changed to `LGPL-2.1-or-later WITH Simple-Library-Usage-exception`.
 
