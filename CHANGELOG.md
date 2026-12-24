@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Perl dialect: `[[:<:]]` and `[[:>:]]`, the start and the end of a word (as PCRE2). They were refused before.
+
 ## 0.8.0
 
 - License changed to `LGPL-2.1-or-later WITH Simple-Library-Usage-exception`.

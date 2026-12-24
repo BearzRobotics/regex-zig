@@ -643,6 +643,14 @@ const Parser = struct {
         switch (c) {
             '(' => return p.parseGroup(),
             '[' => {
+                // PCRE's start and end of a word, written as if classes.
+                if (p.dialect == .perl) {
+                    for ([_][]const u8{ "[[:<:]]", "[[:>:]]" }, [_]ast.Assertion{ .word_start, .word_end }) |text, edge| {
+                        if (!p.startsWith(text)) continue;
+                        p.pos += text.len;
+                        return try p.node(.{ .assertion = edge });
+                    }
+                }
                 p.pos += 1;
                 var cls = try p.parseClass();
                 return try p.classNode(&cls);

@@ -616,6 +616,12 @@ test "utf8: POSIX classes use Unicode where it is clear" {
     try expectSpan("^[[:alpha:]]$", "é", null); // byte mode unchanged
 }
 
+test "perl: [[:<:]] and [[:>:]] are the start and end of a word" {
+    try expectSpan("[[:<:]]o+", "foo oo", .{ 4, 6 });
+    try expectSpan("o+[[:>:]]", "oox foo", .{ 5, 7 });
+    try expectSpan("[[:>:]]", "a b", .{ 1, 1 });
+}
+
 test "utf8: \\b is Unicode-aware" {
     if (!unicode.enabled) return error.SkipZigTest;
     try withSearcher("\\bcafé\\b", u8opts, struct {

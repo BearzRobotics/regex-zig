@@ -18,6 +18,8 @@ compared with PCRE2.
 - Classes: ranges, negation, nested classes (union), POSIX `[[:name:]]`,
   `\d \w \s \h` and negations, escapes.
 - Anchors: `^ $ \A \z \Z \b \B \G`.
+- `[[:<:]]` `[[:>:]]`: the start and the end of a word (PCRE2), outside a
+  class only.
 - Back-references `\1`, `\k<name>` and `\k'name'`, also inside their own group
   (which then sees the previous iteration's capture); look-ahead; fixed-width
   look-behind (each top-level alternative may have its own width).
