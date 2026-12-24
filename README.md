@@ -9,7 +9,8 @@ var re = try regex.Regex.compile(gpa, "(\\w+)@(\\w+)\\.com", .{ .utf8 = true }, 
 defer re.deinit(gpa);
 var s = try re.searcher(gpa); // one Searcher per thread; the Regex must outlive it
 defer s.deinit();
-// s.find(text, from) searches on from `from`; s.matchAt(text, at) tries only `at`.
+// s.find(text, from) searches on from `from`; s.matchAt(text, at) tries only `at`;
+// s.matchSpan(text, start, end) asks for a match from start to end.
 
 if (try s.find(text, 0)) |m| {
     const user = text[m.group(1).?[0]..m.group(1).?[1]];
