@@ -26,6 +26,9 @@ pub const PcreOptions = parse.PcreOptions;
 pub const Limits = parse.Limits;
 pub const Error = parse.Error;
 pub const Diagnostic = parse.Diagnostic;
+/// A named group: its name and its group number.
+pub const Name = parse.Name;
+pub const escape = @import("escape.zig").escape;
 pub const MatchError = backtrack.MatchError;
 pub const Match = backtrack.Match;
 pub const Searcher = backtrack.Searcher;
@@ -61,6 +64,19 @@ pub const Options = struct {
     /// Read by the `.pcre` dialect only. There `utf8` is PCRE2's UTF mode and
     /// `utf8 and unicode` its UCP; a pattern may turn either on itself.
     pcre: PcreOptions = .{},
+    /// The `m` flag: `^` and `$` also match at line boundaries. Like `(?m)` at
+    /// the start of the pattern; a group may still turn it off. Not read by
+    /// the POSIX and `.pcre` dialects.
+    multi_line: bool = false,
+    /// The `s` flag: `.` also matches a newline (same dialects).
+    dot_all: bool = false,
+    /// The `x` flag: white space and `#` comments are ignored (same dialects).
+    extended: bool = false,
+
+    fn startFlags(o: Options) parse.StartFlags {
+        const takes = o.dialect == .perl or o.dialect == .oniguruma or o.dialect == .rust;
+        return if (takes) .{ .multi_line = o.multi_line, .dot_all = o.dot_all, .extended = o.extended } else .{};
+    }
 };
 
 /// A compiled pattern. Immutable after compile, so it may be shared between
@@ -93,7 +109,7 @@ pub const Regex = struct {
         const d = diag orelse &scratch;
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
-        const parsed = try parse.parse(arena_state.allocator(), gpa, pattern, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, options.pcre, d);
+        const parsed = try parse.parse(arena_state.allocator(), gpa, pattern, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, options.pcre, options.startFlags(), d);
         return compileParsed(gpa, parsed, options, d);
     }
 
@@ -116,6 +132,12 @@ pub const Regex = struct {
     /// untrusted patterns that must not backtrack. The bound is per `find`.
     pub fn isLinearTime(re: *const Regex) bool {
         return re.prog.engine != .backtrack;
+    }
+
+    /// The named groups, in the order they appear in the pattern. Borrowed
+    /// from the Regex.
+    pub fn groupNames(re: *const Regex) []const Name {
+        return re.prog.names;
     }
 
     /// Number of capture groups (not counting group 0).
@@ -141,7 +163,7 @@ pub const RegexSet = struct {
         const d = diag orelse &scratch;
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
-        const parsed = try parse.parseSet(arena_state.allocator(), gpa, patterns, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, d);
+        const parsed = try parse.parseSet(arena_state.allocator(), gpa, patterns, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, options.startFlags(), d);
         const each = try gpa.alloc(Regex, patterns.len);
         var done: usize = 0;
         errdefer {

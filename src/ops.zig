@@ -81,11 +81,18 @@ pub fn findAll(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8) MatchError
 /// comment for empty matches). A match at either end gives an empty first or
 /// last piece. The pieces borrow `hay`; the caller owns the returned slice.
 pub fn split(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8) MatchError![][]const u8 {
+    return splitN(s, gpa, hay, std.math.maxInt(usize));
+}
+
+/// `split` at no more than the first `max` matches; the last piece is the rest.
+pub fn splitN(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8, max: usize) MatchError![][]const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     errdefer out.deinit(gpa);
     var last: usize = 0;
     var it = matches(s, hay);
-    while (try it.next()) |m| {
+    var n: usize = 0;
+    while (n < max) : (n += 1) {
+        const m = (try it.next()) orelse break;
         try out.append(gpa, hay[last..m.start()]);
         last = m.end();
     }
@@ -141,6 +148,11 @@ fn nextPiece(s: *const Searcher, repl: []const u8, i: *usize) error{InvalidRepla
 /// template is validated before searching, so a bad one fails even when
 /// nothing matches. The caller owns the returned slice.
 pub fn replaceAll(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8, repl: []const u8) ReplaceError![]u8 {
+    return replaceN(s, gpa, hay, repl, std.math.maxInt(usize));
+}
+
+/// `replaceAll` for no more than the first `max` matches.
+pub fn replaceN(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8, repl: []const u8, max: usize) ReplaceError![]u8 {
     var i: usize = 0;
     while (i < repl.len) _ = try nextPiece(s, repl, &i);
 
@@ -148,7 +160,9 @@ pub fn replaceAll(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8, repl: [
     errdefer out.deinit(gpa);
     var last: usize = 0;
     var it = matches(s, hay);
-    while (try it.next()) |m| {
+    var n: usize = 0;
+    while (n < max) : (n += 1) {
+        const m = (try it.next()) orelse break;
         try out.appendSlice(gpa, hay[last..m.start()]);
         i = 0;
         while (i < repl.len) switch (try nextPiece(s, repl, &i)) {
@@ -159,6 +173,31 @@ pub fn replaceAll(s: *Searcher, gpa: std.mem.Allocator, hay: []const u8, repl: [
     }
     try out.appendSlice(gpa, hay[last..]);
     return out.toOwnedSlice(gpa);
+}
+
+/// Writes `hay` to `out` with each of the first `max` matches replaced by what
+/// `replace(context, out, m)` writes. The callback sees the groups through `m`,
+/// which is valid only during the call; it must not use the Searcher. Returns
+/// the number of matches replaced. On an error `out` holds partial output.
+pub fn replaceWith(
+    s: *Searcher,
+    out: *std.Io.Writer,
+    hay: []const u8,
+    max: usize,
+    context: anytype,
+    comptime replace: fn (@TypeOf(context), *std.Io.Writer, Match) std.Io.Writer.Error!void,
+) (MatchError || std.Io.Writer.Error)!usize {
+    var last: usize = 0;
+    var it = matches(s, hay);
+    var n: usize = 0;
+    while (n < max) : (n += 1) {
+        const m = (try it.next()) orelse break;
+        try out.writeAll(hay[last..m.start()]);
+        try replace(context, out, m);
+        last = m.end();
+    }
+    try out.writeAll(hay[last..]);
+    return n;
 }
 
 /// One line of the input, without its newline.

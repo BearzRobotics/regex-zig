@@ -413,7 +413,7 @@ const Compiler = struct {
 
     fn emit(c: *Compiler, i: Inst) parse.Error!u32 {
         if (c.insts.items.len >= c.limits.max_program_len) {
-            c.diag.* = .{ .pos = 0, .message = "compiled program too large" };
+            c.diag.* = .{ .pos = 0, .message = "compiled program too large", .kind = .limit };
             return error.LimitExceeded;
         }
         try c.insts.append(c.gpa, i);
@@ -442,12 +442,12 @@ const Compiler = struct {
         // tree levels (group, alternation, sequence), so this is only a
         // backstop and never fails for a pattern the parser accepted.
         if (c.depth > c.limits.max_depth *| 3 +| 8) {
-            c.diag.* = .{ .pos = 0, .message = "pattern nesting too deep" };
+            c.diag.* = .{ .pos = 0, .message = "pattern nesting too deep", .kind = .limit };
             return error.LimitExceeded;
         }
         c.work += 1;
         if (c.work > @max(c.limits.max_program_len *| work_per_instruction, min_work)) {
-            c.diag.* = .{ .pos = 0, .message = "pattern expands to too much compile work" };
+            c.diag.* = .{ .pos = 0, .message = "pattern expands to too much compile work", .kind = .limit };
             return error.LimitExceeded;
         }
         switch (n.*) {
@@ -1238,7 +1238,7 @@ pub fn compile(gpa: std.mem.Allocator, parsed: parse.Parsed, limits: parse.Limit
     const info: parse.PcreInfo = parsed.pcre orelse .{};
     const eligible = !needsBacktracker(parsed.root) and !info.not_empty and !info.not_empty_at_start;
     if ((settings.engine == .pike or settings.engine == .dfa) and !eligible) {
-        diag.* = .{ .pos = 0, .message = "pattern needs the backtracking engine (back-reference, look-around, atomic group or possessive quantifier)" };
+        diag.* = .{ .pos = 0, .message = "pattern needs the backtracking engine (back-reference, look-around, atomic group or possessive quantifier)", .kind = .unsupported };
         return error.Unsupported;
     }
 
@@ -1277,7 +1277,7 @@ pub fn compile(gpa: std.mem.Allocator, parsed: parse.Parsed, limits: parse.Limit
         // The Pike VM's two thread lists each hold a capture array per slot.
         const per_slot = 2 * 2 * (@as(usize, parsed.group_count) + 1) * @sizeOf(usize);
         if (n.threadSlots() *| per_slot > limits.max_capture_bytes) {
-            diag.* = .{ .pos = 0, .message = "too many capture groups for the pattern's size (Limits.max_capture_bytes)" };
+            diag.* = .{ .pos = 0, .message = "too many capture groups for the pattern's size (Limits.max_capture_bytes)", .kind = .limit };
             return error.LimitExceeded;
         }
     }
@@ -1297,7 +1297,7 @@ pub fn compile(gpa: std.mem.Allocator, parsed: parse.Parsed, limits: parse.Limit
                 else => return e,
             }
         } else if (settings.engine == .dfa) {
-            diag.* = .{ .pos = 0, .message = "pattern uses an assertion the DFA cannot evaluate (\\G, or \\b with Unicode word characters)" };
+            diag.* = .{ .pos = 0, .message = "pattern uses an assertion the DFA cannot evaluate (\\G, or \\b with Unicode word characters)", .kind = .unsupported };
             return error.Unsupported;
         }
     }

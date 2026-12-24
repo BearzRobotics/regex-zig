@@ -2381,3 +2381,66 @@ test "unicode=false: pattern sets and the Rust dialect" {
     defer gpa.free(hit);
     try std.testing.expectEqualSlices(usize, &.{1}, hit);
 }
+
+test "groupNames, start flags and error kinds" {
+    var re = try regex.Regex.compile(gpa, "(?<a>x) (y) (?<b>z)", .{ .dialect = .perl, .extended = true }, null);
+    defer re.deinit(gpa);
+    const names = re.groupNames();
+    try std.testing.expectEqual(2, names.len);
+    try std.testing.expectEqualStrings("b", names[1].name);
+    try std.testing.expectEqual(3, names[1].index);
+
+    var lines = try regex.Regex.compile(gpa, "^b.$", .{ .dialect = .rust, .multi_line = true, .dot_all = true }, null);
+    defer lines.deinit(gpa);
+    var s = try lines.searcher(gpa);
+    defer s.deinit();
+    try std.testing.expect(try s.isMatch("a\nb\n\nc"));
+
+    var d: regex.Diagnostic = .{};
+    const cases = [_]struct { []const u8, regex.Diagnostic.Kind }{
+        .{ "(a)\\1", .back_reference }, .{ "(?<=a)b", .look_behind }, .{ "(?=a)", .group_construct }, .{ "(", .syntax },
+    };
+    for (cases) |c| {
+        try std.testing.expect(std.meta.isError(regex.Regex.compile(gpa, c[0], .{ .dialect = .rust }, &d)));
+        try std.testing.expectEqual(c[1], d.kind);
+    }
+}
+
+test "replaceN, splitN, replaceWith" {
+    var re = try regex.Regex.compile(gpa, "o", .{}, null);
+    defer re.deinit(gpa);
+    var s = try re.searcher(gpa);
+    defer s.deinit();
+    const r = try s.replaceN(gpa, "foo boo", "0", 2);
+    defer gpa.free(r);
+    try std.testing.expectEqualStrings("f00 boo", r);
+    const parts = try s.splitN(gpa, "foo boo", 1);
+    defer gpa.free(parts);
+    try std.testing.expectEqual(2, parts.len);
+    try std.testing.expectEqualStrings("o boo", parts[1]);
+    var buf: [32]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    const up = struct {
+        fn f(_: void, out: *std.Io.Writer, _: regex.Match) std.Io.Writer.Error!void {
+            try out.writeByte('O');
+        }
+    }.f;
+    try std.testing.expectEqual(4, try s.replaceWith(&w, "foo boo", 10, {}, up));
+    try std.testing.expectEqualStrings("fOO bOO", w.buffered());
+}
+
+test "escape matches only the text, in every dialect" {
+    const text = "a.b*c+d?e(f)g|h[i]j{k}l^m$n\\o# p\tq\nr-&~<>=!:/'\"`,;@%_";
+    for (std.enums.values(regex.Dialect)) |dialect| {
+        const posix = dialect == .posix_bre or dialect == .posix_ere;
+        const pattern = try regex.escape(gpa, text, dialect);
+        defer gpa.free(pattern);
+        var re = try regex.Regex.compile(gpa, pattern, .{ .dialect = dialect, .extended = !posix, .dot_all = true }, null);
+        defer re.deinit(gpa);
+        var s = try re.searcher(gpa);
+        defer s.deinit();
+        const m = (try s.find(text, 0)).?;
+        try std.testing.expectEqual(0, m.start());
+        try std.testing.expectEqual(text.len, m.end());
+    }
+}

@@ -110,6 +110,21 @@ pub const Error = error{
 
 /// Describes the first problem found. `message` is a static string.
 pub const Diagnostic = struct {
+    /// What sort of problem it is. Unlike `message`, whose wording may change
+    /// between releases, this is for programs to act on.
+    pub const Kind = enum {
+        /// The pattern is malformed (also: not valid UTF-8).
+        syntax,
+        back_reference,
+        look_behind,
+        /// A `(?...)` group the dialect does not have (look-ahead, atomic).
+        group_construct,
+        /// Some other feature that is not implemented.
+        unsupported,
+        /// A `Limits` value was exceeded.
+        limit,
+    };
+    kind: Kind = .syntax,
     pos: usize = 0,
     message: []const u8 = "",
     /// For a set of patterns: which one the problem is in, or the number of
@@ -118,6 +133,9 @@ pub const Diagnostic = struct {
 };
 
 pub const Name = struct { name: []const u8, index: u32 };
+
+/// The `m`, `s` and `x` flags in force where the pattern starts.
+pub const StartFlags = struct { multi_line: bool = false, dot_all: bool = false, extended: bool = false };
 
 pub const Parsed = struct {
     root: *const Node,
@@ -224,8 +242,19 @@ pub const Parser = struct {
     }
 
     pub fn fail(p: *Parser, err: Error, pos: usize, msg: []const u8) Error {
-        p.diag.* = .{ .pos = pos, .message = msg };
+        p.diag.* = .{ .pos = pos, .message = msg, .kind = switch (err) {
+            error.Unsupported => .unsupported,
+            error.LimitExceeded => .limit,
+            else => .syntax,
+        } };
         return err;
+    }
+
+    /// `fail` with a kind that says more than the error does.
+    fn failKind(p: *Parser, kind: Diagnostic.Kind, pos: usize, msg: []const u8) Error {
+        const e = p.fail(error.Unsupported, pos, msg);
+        p.diag.kind = kind;
+        return e;
     }
 
     pub fn peek(p: *Parser) ?u8 {
@@ -769,9 +798,9 @@ pub const Parser = struct {
         }
         const c = p.peek() orelse return p.fail(error.InvalidPattern, open, "unterminated group");
         if (p.dialect == .rust) switch (c) {
-            '>', '=', '!', '#', '\'' => return p.fail(error.Unsupported, open, "group construct not supported by the Rust dialect (look-around, atomic group, comment)"),
+            '>', '=', '!', '#', '\'' => return p.failKind(.group_construct, open, "group construct not supported by the Rust dialect (look-around, atomic group, comment)"),
             '<' => if (p.startsWith("<=") or p.startsWith("<!"))
-                return p.fail(error.Unsupported, open, "look-behind is not supported by the Rust dialect"),
+                return p.failKind(.look_behind, open, "look-behind is not supported by the Rust dialect"),
             else => {},
         };
         switch (c) {
@@ -1038,7 +1067,7 @@ pub const Parser = struct {
         p.pos += 1;
 
         if (p.dialect == .rust) switch (c) {
-            '1'...'9', 'k' => return p.fail(error.Unsupported, at, "back-references are not supported by the Rust dialect"),
+            '1'...'9', 'k' => return p.failKind(.back_reference, at, "back-references are not supported by the Rust dialect"),
             'Z', 'G', 'R', 'X', 'K', 'C', 'Q', 'E' => return p.fail(error.InvalidPattern, at, "unrecognized escape sequence in the Rust dialect"),
             else => {},
         };
@@ -1495,6 +1524,7 @@ pub fn parse(
     unicode_mode: bool,
     limits: Limits,
     pcre_options: PcreOptions,
+    start_flags: StartFlags,
     diag: *Diagnostic,
 ) Error!Parsed {
     diag.* = .{};
@@ -1503,7 +1533,7 @@ pub fn parse(
         return error.InvalidPattern;
     };
     if (pattern.len > limits.max_pattern_len) {
-        diag.* = .{ .pos = 0, .message = "pattern too long" };
+        diag.* = .{ .pos = 0, .message = "pattern too long", .kind = .limit };
         return error.LimitExceeded;
     }
     var scratch = std.heap.ArenaAllocator.init(gpa);
@@ -1517,7 +1547,12 @@ pub fn parse(
         .utf8 = utf8,
         .unicode_mode = unicode_mode,
         .limits = limits,
-        .flags = .{ .ignore_case = ignore_case, .line_anchors = dialect == .oniguruma, .dot_all = dialect == .posix_ere or dialect == .posix_bre },
+        .flags = .{
+            .ignore_case = ignore_case,
+            .line_anchors = start_flags.multi_line or dialect == .oniguruma,
+            .dot_all = start_flags.dot_all or dialect == .posix_ere or dialect == .posix_bre,
+            .extended = start_flags.extended,
+        },
         .diag = diag,
     };
     if (dialect == .pcre) {
@@ -1568,21 +1603,22 @@ pub fn parseSet(
     utf8: bool,
     unicode_mode: bool,
     limits: Limits,
+    start_flags: StartFlags,
     diag: *Diagnostic,
 ) Error!Parsed {
     var alts: std.ArrayList(*const Node) = .empty;
     if (dialect == .pcre) {
-        diag.* = .{ .message = "a set cannot hold .pcre patterns", .pattern = patterns.len };
+        diag.* = .{ .message = "a set cannot hold .pcre patterns", .kind = .unsupported, .pattern = patterns.len };
         return error.Unsupported;
     }
     for (patterns, 0..) |pat, i| {
-        const one = parse(arena, gpa, pat, dialect, ignore_case, utf8, unicode_mode, limits, .{}, diag) catch |e| {
+        const one = parse(arena, gpa, pat, dialect, ignore_case, utf8, unicode_mode, limits, .{}, start_flags, diag) catch |e| {
             diag.pattern = i;
             return e;
         };
         const stripped = stripCaptures(arena, one.root) catch |e| {
             if (e == error.Unsupported)
-                diag.* = .{ .pos = 0, .message = "back-references are not supported in a set", .pattern = i };
+                diag.* = .{ .pos = 0, .message = "back-references are not supported in a set", .kind = .back_reference, .pattern = i };
             return e;
         };
         try alts.append(arena, stripped);

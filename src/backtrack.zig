@@ -128,8 +128,11 @@ pub const Searcher = struct {
     pub const count = ops.count;
     pub const findAll = ops.findAll;
     pub const split = ops.split;
+    pub const splitN = ops.splitN;
     pub const matchingLines = ops.matchingLines;
     pub const replaceAll = ops.replaceAll;
+    pub const replaceN = ops.replaceN;
+    pub const replaceWith = ops.replaceWith;
 
     pub fn init(gpa: std.mem.Allocator, prog: Program, limits: parse.Limits) !Searcher {
         const regs = try gpa.alloc(usize, prog.reg_count);

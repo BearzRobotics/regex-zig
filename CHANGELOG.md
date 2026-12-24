@@ -15,6 +15,12 @@
 - `Options.pcre` (`PcreOptions`: `dollar_endonly`, `ascii_digits`, `whole`)
   and `Whole`.
 
+- `Regex.groupNames()` and the `Name` type.
+- `Options.multi_line`, `dot_all` and `extended`.
+- `Diagnostic.kind`, a stable classification of a compile failure.
+- `Searcher.replaceN`, `splitN` and `replaceWith` (a callback per match).
+- `escape(gpa, text, dialect)`.
+
 `Dialect` has a new member: an exhaustive `switch` over it needs a prong for
 `.pcre`. The other dialects behave as before.
 
