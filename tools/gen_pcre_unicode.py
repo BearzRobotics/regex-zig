@@ -51,7 +51,7 @@ FIXED_SCRIPTS = ["Zyyy", "Zinh", "Hani", "Hira", "Kana", "Hang", "Bopo"]
 
 
 def fetch(version, out):
-    for n in FILES + ["auxiliary/GraphemeBreakProperty.txt"]:
+    for n in FILES:
         url = "https://www.unicode.org/Public/%s/ucd/%s" % (version, n)
         print("fetching", url, file=sys.stderr)
         urllib.request.urlretrieve(url, os.path.join(out, os.path.basename(n)))
