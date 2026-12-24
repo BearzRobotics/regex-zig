@@ -79,7 +79,8 @@ pub const Pcre = struct {
 
     pub fn parsePattern(x: *Pcre, whole: parse.Whole) Error!parse.Parsed {
         const p = x.p;
-        try x.startItems();
+        // As with `grep -w`, a word-wrapped pattern has no start settings.
+        if (whole != .word) try x.startItems();
         if (x.utf and !p.utf8) {
             p.utf8 = true;
             if (!std.unicode.utf8ValidateSlice(p.src)) return p.fail(error.InvalidPattern, 0, "pattern is not valid UTF-8");
@@ -345,13 +346,18 @@ pub const Pcre = struct {
         return cls;
     }
 
+    fn wideClasses(x: *const Pcre) bool {
+        return x.use_ucp and unicode.enabled and !x.p.flags.ascii_posix;
+    }
+
     fn posixClass(x: *Pcre, name: []const u8, at: usize) Error!Class {
         const p = x.p;
         const Name = enum { alnum, alpha, ascii, blank, cntrl, digit, graph, lower, print, punct, space, upper, word, xdigit };
         var n = std.meta.stringToEnum(Name, name) orelse
             return p.fail(error.InvalidPattern, at, "unknown POSIX class name");
-        if (p.flags.ignore_case and (n == .lower or n == .upper)) n = .alpha;
-        const wide = x.use_ucp and unicode.enabled and !p.flags.ascii_posix;
+        const wide = x.wideClasses();
+        // With UCP they are properties, which caseless matching leaves alone.
+        if (p.flags.ignore_case and !wide and (n == .lower or n == .upper)) n = .alpha;
         var cls: Class = .{};
         const ascii: []const [2]u8 = switch (n) {
             .alnum => &.{ .{ 'a', 'z' }, .{ 'A', 'Z' }, .{ '0', '9' } },
@@ -414,11 +420,13 @@ pub const Pcre = struct {
         return cls;
     }
 
-    /// An element of a class: a single character, a set already added to the
-    /// class, or nothing (`\E`, `\Q` and the space `xx` mode ignores).
+    /// An element of a class: a single character, a set already added to
+    /// `sets` or `cls`, or nothing (`\E`, `\Q` and the space `xx` mode ignores).
     const Item = union(enum) { char: u21, set, nothing };
 
-    fn classItem(x: *Pcre, cls: *Class, quoted: *bool) Error!Item {
+    /// What caseless matching folds goes to `cls`; properties and the
+    /// shorthands, which it leaves as they are, go to `sets`.
+    fn classItem(x: *Pcre, cls: *Class, sets: *Class, quoted: *bool) Error!Item {
         const p = x.p;
         const c = p.src[p.pos];
         if (quoted.*) {
@@ -443,7 +451,7 @@ pub const Pcre = struct {
                 if (neg) name = name[1..];
                 var found = try x.posixClass(name, at);
                 if (neg) try p.classInvert(&found);
-                try p.classUnion(cls, found);
+                try p.classUnion(if (x.wideClasses() and !std.mem.eql(u8, name, "ascii")) sets else cls, found);
                 p.pos = end + 2;
                 return .set;
             };
@@ -463,11 +471,11 @@ pub const Pcre = struct {
             'E' => return .nothing,
             'b' => return .{ .char = 8 },
             'd', 'D', 's', 'S', 'w', 'W', 'h', 'H', 'v', 'V' => {
-                try p.classUnion(cls, try x.shorthandClass(e));
+                try p.classUnion(sets, try x.shorthandClass(e));
                 return .set;
             },
             'p', 'P' => {
-                try p.classUnion(cls, try x.property(e == 'P', at));
+                try p.classUnion(sets, try x.property(e == 'P', at));
                 return .set;
             },
             'N' => {
@@ -528,12 +536,13 @@ pub const Pcre = struct {
         while (p.startsWith("\\E") or p.startsWith("\\Q\\E")) p.pos += if (p.src[p.pos + 1] == 'E') 2 else 4;
         const negate = p.eat('^');
         var cls: Class = .{};
+        var sets: Class = .{};
         var quoted = false;
         var first = true;
         while (true) {
             if (p.pos >= p.src.len) return p.fail(error.InvalidPattern, open, unterminated);
             if (!quoted and !first and p.src[p.pos] == ']') break;
-            const item = try x.classItem(&cls, &quoted);
+            const item = try x.classItem(&cls, &sets, &quoted);
             if (item == .nothing) continue;
             first = false;
             // A range?
@@ -543,11 +552,11 @@ pub const Pcre = struct {
                 p.pos += 1;
                 if (item == .set) return p.fail(error.InvalidPattern, dash, invalid);
                 var hi: Item = .nothing;
-                var scratch: Class = .{};
                 while (hi == .nothing) {
                     if (p.pos >= p.src.len) return p.fail(error.InvalidPattern, open, unterminated);
                     if (!quoted and p.src[p.pos] == ']') break;
-                    hi = try x.classItem(&scratch, &quoted);
+                    var unused: Class = .{};
+                    hi = try x.classItem(&unused, &unused, &quoted);
                 }
                 switch (hi) {
                     .nothing => {
@@ -566,6 +575,7 @@ pub const Pcre = struct {
         }
         p.pos += 1; // ']'
         if (p.flags.ignore_case) try p.classFoldCase(&cls);
+        try p.classUnion(&cls, sets);
         if (negate) try p.classInvert(&cls);
         return .{ .node = try p.classNode(&cls) };
     }
@@ -755,7 +765,6 @@ pub const Pcre = struct {
             'd', 'D', 's', 'S', 'w', 'W', 'h', 'H', 'v', 'V' => return .{ .node = try x.shorthand(c) },
             'p', 'P' => {
                 var cls = try x.property(c == 'P', at);
-                if (p.flags.ignore_case) try p.classFoldCase(&cls);
                 return .{ .node = try p.classNode(&cls) };
             },
             'b', 'B' => return .{ .node = try x.boundary(c == 'B'), .kind = .none },

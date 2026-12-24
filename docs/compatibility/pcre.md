@@ -38,7 +38,8 @@ under "Differences":
 pattern can turn either on with `(*UTF)` and `(*UCP)`. `Options.pcre` holds
 `dollar_endonly`, `ascii_digits` (GNU grep sets both) and `whole`, which makes
 a match a whole word or the whole subject without changing what a recursion
-refers to.
+refers to. With `whole = .word` the settings at the start of a pattern are
+refused, as `grep -P -w` refuses them.
 
 ## Differences from PCRE2
 
@@ -52,6 +53,8 @@ refers to.
   `(*NO_DOTSTAR_ANCHOR)` are accepted and have no effect. A recursion that
   consumes nothing ends in `StackLimitExceeded` or `StepLimitExceeded`.
 - Callouts are accepted and ignored.
+- PCRE2's auto-possessification is not copied. It can change a result, as in
+  `a*(?:x)?+a`, which matches nothing in PCRE2 10.46 and `a` here.
 - Where a verb stands ahead of the first character, the result depends on
   which start positions are tried. PCRE2 skips some by its own start-of-match
   optimisations; this engine does so only when the pattern is not an

@@ -47,7 +47,8 @@ const Node = ast.Node;
 pub const Dialect = enum { perl, oniguruma, posix_ere, posix_bre, rust, pcre };
 
 /// `.pcre` only: what a match must take in besides the pattern, as `grep -w`
-/// and `grep -x` need.
+/// and `grep -x` need. With `.word` the `(*UTF)` family of start settings is
+/// refused, as `grep -P -w` refuses it.
 pub const Whole = enum { none, word, line };
 
 /// What a caller of the `.pcre` parser chooses.

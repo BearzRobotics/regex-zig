@@ -84,6 +84,8 @@ test "pcre: backtracking verbs" {
         .{ "(*NO_START_OPT)(*COMMIT)abc", "xyzabc", null },
         .{ "(*COMMIT)b|ac", "xb", null },
         .{ "(?i)(*COMMIT)b", "cb", "b" },
+        .{ "(*COMMIT)b|ba", "ab", "b" },
+        .{ "(?i:a)|(*COMMIT)a", "ba", null },
         .{ "a(*ACCEPT)b", "ab", "a" },
         .{ "a(*ACCEPT)??b", "ab", "ab" },
         .{ "(a(*ACCEPT)b|c)d", "ad", "a" },
@@ -154,6 +156,7 @@ test "pcre: -w and -x wrappers take part in recursion" {
     var word = bytes;
     word.pcre.whole = .word;
     try check(word, "a+", "baaa aa", "aa");
+    try testing.expectError(error.InvalidPattern, regex.Regex.compile(gpa, "(*UCP)a", word, null));
     var line = bytes;
     line.pcre.whole = .line;
     try check(line, "\\((?R)?\\)", "(())", null);
@@ -162,14 +165,14 @@ test "pcre: -w and -x wrappers take part in recursion" {
 
 test "pcre: errors" {
     for ([_][]const u8{
-        "^*",              "\\b*",             "\\K*",            "{1}",           "a**",
-        "a{1}{2}",         "[\\d-z]",          "[a-\\d]",         "\\u",           "[\\B]",
-        "\\8",             "[[.a.]]",          "[[:foo:]]",       "[:alpha:]",     "a{2,1}",
-        "(?<=a+)b",        "(?<a>x)(?<a>y)",   "(?<1a>x)",        "(?&nope)",      "(?(2)a)",
-        "(?(DEFINE)a|b)",  "(*FOO)",           "a(*UTF8)",        "\\x",           "(?z)",
-        "[z-a]",           "a)",               "(",               "[",             "a\\",
-        "\\g{0}",          "(?=\\K)",          "(?(1)a|b|c)(x)",  "(*MARK)",       "(?i-x-s)",
-        "(?<=\\X)a",       "\\N{U+41}",        "(?#x",            "[^]",           "\\y",
+        "^*",             "\\b*",           "\\K*",           "{1}",       "a**",
+        "a{1}{2}",        "[\\d-z]",        "[a-\\d]",        "\\u",       "[\\B]",
+        "\\8",            "[[.a.]]",        "[[:foo:]]",      "[:alpha:]", "a{2,1}",
+        "(?<=a+)b",       "(?<a>x)(?<a>y)", "(?<1a>x)",       "(?&nope)",  "(?(2)a)",
+        "(?(DEFINE)a|b)", "(*FOO)",         "a(*UTF8)",       "\\x",       "(?z)",
+        "[z-a]",          "a)",             "(",              "[",         "a\\",
+        "\\g{0}",         "(?=\\K)",        "(?(1)a|b|c)(x)", "(*MARK)",   "(?i-x-s)",
+        "(?<=\\X)a",      "\\N{U+41}",      "(?#x",           "[^]",       "\\y",
     }) |pattern| {
         errdefer std.debug.print("pattern '{s}'\n", .{pattern});
         try testing.expectError(error.InvalidPattern, regex.Regex.compile(gpa, pattern, bytes, null));
@@ -218,6 +221,9 @@ test "pcre: UTF mode and Unicode properties" {
         .{ "\\p{ExtPict}+", "a😀", "😀" },
         .{ "\\p{sc:Common}+", "a\u{640}1", "\u{640}1" },
         .{ "(?i)\\p{Lu}+", "1aB", "aB" },
+        // Properties are not case-folded.
+        .{ "(?i)\\p{Greek}+", "\u{b5}\u{3bc}", "\u{3bc}" },
+        .{ "(?i)[[:upper:]]+", "aB", "B" },
         // U+0640 is Common, but used with Arabic and others only.
         .{ "\\p{Arabic}+", "a\u{640}", "\u{640}" },
         .{ "\\X", "e\u{301}x", "e\u{301}" },

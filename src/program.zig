@@ -1053,11 +1053,15 @@ fn containsThen(n: *const ast.Node) bool {
     };
 }
 
-fn isAlternation(n: *const ast.Node) bool {
+/// Whether every branch of a top-level alternation starts with all of `set`.
+fn branchesAgree(n: *const ast.Node, set: ByteSet) bool {
     return switch (n.*) {
-        .alt => true,
-        .group => |g| isAlternation(g.sub),
-        else => false,
+        .alt => |alts| for (alts) |a| {
+            const first = firstOf(a);
+            if (first.nullable or !std.meta.eql(first.set, set)) break false;
+        } else true,
+        .group => |g| branchesAgree(g.sub, set),
+        else => true,
     };
 }
 
@@ -1322,7 +1326,7 @@ pub fn compile(gpa: std.mem.Allocator, parsed: parse.Parsed, limits: parse.Limit
     // A verb ahead of the first character acts at every start position, so
     // then only a single first byte is looked for.
     if (parsed.pcre != null and (info.no_start_opt or containsAccept(parsed.root) or
-        (containsVerb(parsed.root) and (isAlternation(parsed.root) or !oneCharacter(first.set))))) first.nullable = true;
+        (containsVerb(parsed.root) and !(oneCharacter(first.set) and branchesAgree(parsed.root, first.set))))) first.nullable = true;
     var lists: []const []const u32 = &.{};
     var registers: u32 = 2 * (parsed.group_count + 1) + parsed.group_count + bt.loop_slots;
     var has_calls = false;
