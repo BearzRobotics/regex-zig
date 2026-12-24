@@ -77,6 +77,8 @@ pub const Searcher = struct {
     /// Leftmost-longest mode: the longest match found so far from this start.
     best: []usize = &.{},
     have_best: bool = false,
+    /// Set by `matchSpan`: the only position a match may end at.
+    end_at: ?usize = null,
     /// The Pike VM, when the program was compiled for it (see Program.engine).
     pike: ?pike.Pike = null,
     /// The lazy DFA pair, when Program.engine is .dfa: forward finds where a
@@ -152,6 +154,24 @@ pub const Searcher = struct {
         s.stack.clearRetainingCapacity();
         if (try s.run(hay, at, at, false)) return .{ .regs = s.captureRegs() };
         return null;
+    }
+
+    /// The match that starts at `start` and ends at `end`, or null: the one
+    /// the pattern prefers among those, with its captures. Unlike searching
+    /// `hay[0..end]`, the text after `end` is still seen by `$`, `\b` and
+    /// look-ahead. For callers that know the span from elsewhere (a
+    /// leftmost-longest search, say) and want the groups for it. The Match
+    /// is valid until the next call.
+    pub fn matchSpan(s: *Searcher, hay: []const u8, start: usize, end: usize) MatchError!?Match {
+        if (end > hay.len or start > end) return null;
+        if (s.pike) |*vm| {
+            vm.end_at = end;
+            defer vm.end_at = null;
+            return s.matchAt(hay, start);
+        }
+        s.end_at = end;
+        defer s.end_at = null;
+        return s.matchAt(hay, start);
     }
 
     /// With `any`, the first match found will do, even in leftmost-longest
@@ -410,7 +430,9 @@ pub const Searcher = struct {
                     pc += 1;
                 },
                 .loop_end => |l| pc = if (s.regs[l.slot] == pos) pc + 1 else l.target,
-                .match => if (s.prog.longest and !any) {
+                .match => if (s.end_at != null and s.end_at.? != pos) {
+                    ok = false;
+                } else if (s.prog.longest and !any) {
                     // Keep the longest; go on exploring the other alternatives.
                     if (!s.have_best or s.regs[1] > s.best[1]) {
                         @memcpy(s.best, s.regs);

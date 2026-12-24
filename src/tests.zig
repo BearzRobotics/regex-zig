@@ -616,6 +616,18 @@ test "utf8: POSIX classes use Unicode where it is clear" {
     try expectSpan("^[[:alpha:]]$", "é", null); // byte mode unchanged
 }
 
+test "matchSpan: a match with the given end, seeing the text after it" {
+    for ([_]regex.Engine{ .pike, .backtrack }) |engine| {
+        var re = try regex.Regex.compile(gpa, "(a+)\\b|(a)", .{ .engine = engine }, null);
+        defer re.deinit(gpa);
+        var sr = try re.searcher(gpa);
+        defer sr.deinit();
+        try std.testing.expectEqual([2]usize{ 0, 1 }, (try sr.matchSpan("aab", 0, 1)).?.group(2).?);
+        try std.testing.expect((try sr.matchSpan("aab", 0, 2)) == null);
+        try std.testing.expectEqual(@as(usize, 2), (try sr.matchSpan("aa b", 0, 2)).?.end());
+    }
+}
+
 test "perl: [[:<:]] and [[:>:]] are the start and end of a word" {
     try expectSpan("[[:<:]]o+", "foo oo", .{ 4, 6 });
     try expectSpan("o+[[:>:]]", "oox foo", .{ 5, 7 });

@@ -96,6 +96,8 @@ pub const Pike = struct {
     caps: []usize,
     /// Captures of the best match found so far; the result of `find`.
     best: []usize,
+    /// Set by `matchSpan`: the only position a match may end at.
+    end_at: ?usize = null,
 
     /// `prog.nfa` must be set. Borrows the program's slices: the Regex that
     /// owns them must outlive the Pike.
@@ -201,6 +203,7 @@ pub const Pike = struct {
                 if (matched and p.longest and tcaps[0] > p.best[0]) continue;
                 switch (p.insts[pc]) {
                     .match => {
+                        if (p.end_at) |e| if (pos != e) continue;
                         if (p.longest) {
                             if (!matched or tcaps[0] < p.best[0] or (tcaps[0] == p.best[0] and tcaps[1] > p.best[1]))
                                 @memcpy(p.best, tcaps);

@@ -4,6 +4,8 @@
 
 ### Added
 - Perl dialect: `[[:<:]]` and `[[:>:]]`, the start and the end of a word (as PCRE2). They were refused before.
+- `Searcher.matchSpan(hay, start, end)`: the match from `start` to exactly
+  `end`, with the whole of `hay` seen by `$`, `\b` and look-ahead.
 
 ## 0.8.0
 
