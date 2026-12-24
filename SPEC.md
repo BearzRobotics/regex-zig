@@ -116,7 +116,7 @@ This section records progress against the sections above without changing them.
 
 | Goal / criterion | Status |
 |---|---|
-| §2.1 POSIX BRE and ERE with GNU extensions; Rust-style; Perl subset | Implemented: `Dialect.posix_bre`, `.posix_ere`, `.rust`, `.perl`, `.oniguruma`. ERE and BRE agree with GNU grep 3.12, lines and match spans, on 1,800 generated patterns (400 of them with `-i`); known differences are in `docs/compatibility/posix_ere.md`. `[[.ch.]]` and `[[=e=]]` are not supported (a stated non-goal) and are reported. |
+| §2.1 POSIX BRE and ERE with GNU extensions; Rust-style; Perl subset | Implemented: `Dialect.posix_bre`, `.posix_ere`, `.rust`, `.perl`, `.oniguruma`, and `.pcre` for `grep -P` (`docs/compatibility/pcre.md`). ERE and BRE agree with GNU grep 3.12, lines and match spans, on 1,800 generated patterns (400 of them with `-i`); known differences are in `docs/compatibility/posix_ere.md`. `[[.ch.]]` and `[[=e=]]` are not supported (a stated non-goal) and are reported. |
 | §2.2 Linear time without back-references or look-around | Done: lazy DFA and Pike VM (`docs/decisions/0002-matching-engines.md`); pathological-pattern tests. The bound is per search; iterating over all matches can be quadratic. Exception: a pattern too large for the NFA program falls back to the backtracker (`Regex.isLinearTime` reports it). |
 | §2.3 Back-references and look-around on a bounded path | Done: backtracker with step and stack limits. |
 | §2.4 Bytes by default, UTF-8 on request | Done (`docs/decisions/0001-utf8-matching.md`). |

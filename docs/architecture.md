@@ -1,13 +1,13 @@
 # Architecture
 
-How regex-zig is put together as of version 0.6.0. Design decisions and their reasons are in `docs/decisions/`; the requirements are in `SPEC.md`.
+How regex-zig is put together as of version 0.9.0. Design decisions and their reasons are in `docs/decisions/`; the requirements are in `SPEC.md`.
 
 ## Overview
 
 ```
  pattern text + Options (dialect, utf8, unicode, ignore_case, limits, engine)
         |
-   [ parse.zig ]   one Parser, five dialects, validates UTF-8 in utf8 mode
+   [ parse.zig ]   six dialects (.pcre in pcre.zig), validates UTF-8
         |  AST (ast.zig): byte, any, set, cp_set, concat, alt, repeat,
         |                 group, atomic, look, assertion, backref
         v
@@ -37,6 +37,8 @@ How regex-zig is put together as of version 0.6.0. Design decisions and their re
 | File | Role |
 |---|---|
 | `src/parse.zig` | Parser for all dialects; builds the AST; `parseSet` for sets |
+| `src/pcre.zig` | Parser of the `.pcre` dialect, built on the class and literal helpers of `parse.zig` |
+| `src/pcre_unicode.zig`, `src/pcre_unicode_tables.zig` | `\p` names of PCRE2, grapheme data for `\X`, script runs (`tools/gen_pcre_unicode.py`) |
 | `src/ast.zig` | The syntax-independent tree |
 | `src/byteset.zig` | 256-bit byte set |
 | `src/utf8.zig` | Code-point ranges, and lowering of ranges to UTF-8 byte sequences |
@@ -49,6 +51,7 @@ How regex-zig is put together as of version 0.6.0. Design decisions and their re
 | `src/ops.zig` | Convenience operations built on `Searcher.find` |
 | `src/stream.zig` | Line streaming |
 | `src/root.zig` | Public API |
+| `src/pcre_tests.zig` | Behaviour of the `.pcre` dialect |
 | `src/tests.zig`, `src/testdata/` | Behaviour, differential, fuzz and reference tests |
 | `bench/bench.zig` | `zig build bench` |
 | `tools/` | Table and test-case generators (Python, maintainers only) |
@@ -57,11 +60,19 @@ How regex-zig is put together as of version 0.6.0. Design decisions and their re
 
 Decided once, in `program.compile`:
 
-1. Back-references, look-around, atomic groups or possessive quantifiers: **backtracker**. Its work is bounded by `Limits.max_steps` and `max_stack`, not by the input size.
+1. Back-references, look-around, atomic groups or possessive quantifiers, and what only `.pcre` has (`\K`, calls, conditionals, verbs, script runs): **backtracker**. Its work is bounded by `Limits.max_steps` and `max_stack`, not by the input size.
 2. Otherwise the NFA program is built. If it would exceed `max_program_len` (for example `\p{L}{100}`), fall back to the backtracker; `Regex.isLinearTime` reports it. If the Pike VM's capture slots would exceed `max_capture_bytes`, compiling fails.
 3. If the pattern has no `\G` and no Unicode `\b \B \< \>`, the reverse NFA program is built too and the engine is **DFA**; otherwise **Pike VM**.
 
 `Options.engine` forces `.backtrack`, `.pike` or `.dfa` (an error if the pattern does not qualify), mainly for tests.
+
+## The `.pcre` additions to the backtracker
+
+A `.pcre` program may hold instructions no other dialect produces. Calls keep
+a copy of the capture registers, restored on return; verbs are stack frames
+that act when backtracked to; `(*scan_substring:` moves the end of the text.
+Calls are bounded by `max_stack` and by 10,000 levels, so hostile recursion
+ends in an error.
 
 ## Searching with the DFA engine
 

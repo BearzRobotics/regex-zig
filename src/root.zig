@@ -21,6 +21,8 @@ const ops = @import("ops.zig");
 const stream = @import("stream.zig");
 
 pub const Dialect = parse.Dialect;
+pub const Whole = parse.Whole;
+pub const PcreOptions = parse.PcreOptions;
 pub const Limits = parse.Limits;
 pub const Error = parse.Error;
 pub const Diagnostic = parse.Diagnostic;
@@ -56,6 +58,9 @@ pub const Options = struct {
     /// time) unless the pattern needs the backtracker; `.backtrack` and
     /// `.pike` force one, mainly for tests. See docs/decisions/0002-matching-engines.md.
     engine: Engine = .auto,
+    /// Read by the `.pcre` dialect only. There `utf8` is PCRE2's UTF mode and
+    /// `utf8 and unicode` its UCP; a pattern may turn either on itself.
+    pcre: PcreOptions = .{},
 };
 
 /// A compiled pattern. Immutable after compile, so it may be shared between
@@ -63,13 +68,20 @@ pub const Options = struct {
 pub const Regex = struct {
     /// Compiles a parsed pattern; shared by `compile` and `RegexSet`.
     fn compileParsed(gpa: std.mem.Allocator, parsed: parse.Parsed, options: Options, d: *Diagnostic) Error!Regex {
-        const prog = try program.compile(gpa, parsed, options.limits, .{
-            .utf8 = options.utf8,
-            .unicode = options.utf8 and options.unicode,
+        const info = parsed.pcre;
+        var limits = options.limits;
+        if (info) |i| if (i.match_limit) |m| {
+            limits.max_steps = @min(limits.max_steps, m);
+        };
+        const prog = try program.compile(gpa, parsed, limits, .{
+            .utf8 = if (info) |i| i.utf8 else options.utf8,
+            // For .pcre this is UCP, with or without UTF mode: caseless
+            // back-references follow it.
+            .unicode = if (info) |i| i.ucp else options.utf8 and options.unicode,
             .longest = options.dialect == .posix_ere or options.dialect == .posix_bre,
             .engine = options.engine,
         }, d);
-        return .{ .prog = prog, .limits = options.limits };
+        return .{ .prog = prog, .limits = limits };
     }
 
     prog: program.Program,
@@ -81,7 +93,7 @@ pub const Regex = struct {
         const d = diag orelse &scratch;
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
-        const parsed = try parse.parse(arena_state.allocator(), gpa, pattern, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, d);
+        const parsed = try parse.parse(arena_state.allocator(), gpa, pattern, options.dialect, options.ignore_case, options.utf8, options.utf8 and options.unicode, options.limits, options.pcre, d);
         return compileParsed(gpa, parsed, options, d);
     }
 
@@ -193,4 +205,5 @@ test {
     _ = @import("utf8.zig");
     _ = @import("unicode.zig");
     _ = @import("tests.zig");
+    _ = @import("pcre_tests.zig");
 }
