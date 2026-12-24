@@ -425,7 +425,8 @@ pub const Dfa = struct {
             .not_word_boundary => (prev == .word) == (next != null and ByteSet.isWordByte(next.?)),
             .word_start => prev != .word and (next != null and ByteSet.isWordByte(next.?)),
             .word_end => prev == .word and !(next != null and ByteSet.isWordByte(next.?)),
-            .search_start => unreachable,
+            // `dfaEligible` keeps these out.
+            .search_start, .ascii_boundary, .ascii_not_boundary, .ucp_boundary, .ucp_not_boundary, .latin1_boundary, .latin1_not_boundary, .inner_line_start => unreachable,
         };
     }
 

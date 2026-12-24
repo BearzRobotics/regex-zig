@@ -40,10 +40,38 @@ const ast = @import("ast.zig");
 const ByteSet = @import("byteset.zig").ByteSet;
 const ucp = @import("utf8.zig");
 const unicode = @import("unicode.zig");
+const pcre = @import("pcre.zig");
 
 const Node = ast.Node;
 
-pub const Dialect = enum { perl, oniguruma, posix_ere, posix_bre, rust };
+pub const Dialect = enum { perl, oniguruma, posix_ere, posix_bre, rust, pcre };
+
+/// `.pcre` only: what a match must take in besides the pattern, as `grep -w`
+/// and `grep -x` need.
+pub const Whole = enum { none, word, line };
+
+/// What a caller of the `.pcre` parser chooses.
+pub const PcreOptions = struct {
+    /// `$` outside multiline mode matches only at the very end.
+    dollar_endonly: bool = false,
+    /// `\d` and `\D` are ASCII even with UCP, until `(?-aD)`, as in
+    /// `grep -P`.
+    ascii_digits: bool = false,
+    whole: Whole = .none,
+};
+
+/// What a `.pcre` pattern asks of the compiler beyond its tree.
+pub const PcreInfo = struct {
+    /// UTF mode and Unicode properties, from the caller or (*UTF) / (*UCP).
+    utf8: bool = false,
+    ucp: bool = false,
+    not_empty: bool = false,
+    not_empty_at_start: bool = false,
+    no_start_opt: bool = false,
+    match_limit: ?u32 = null,
+    /// The first definition of each capture group, for subroutine calls.
+    group_nodes: []const ?*const Node = &.{},
+};
 
 pub const Limits = struct {
     max_pattern_len: usize = 64 * 1024,
@@ -94,16 +122,31 @@ pub const Parsed = struct {
     root: *const Node,
     group_count: u32,
     names: []const Name,
+    pcre: ?PcreInfo = null,
 };
 
-const Flags = struct {
+pub const Flags = struct {
     ignore_case: bool = false,
     /// ^ and $ are line anchors (always on for .oniguruma).
     line_anchors: bool = false,
     dot_all: bool = false,
     extended: bool = false,
-    /// (?U): `*` is lazy and `*?` greedy (Rust dialect).
+    /// (?U): `*` is lazy and `*?` greedy (Rust and pcre dialects).
     swap_greed: bool = false,
+    // .pcre only:
+    extended_more: bool = false,
+    no_capture: bool = false,
+    dupnames: bool = false,
+    ascii_d: bool = false,
+    ascii_s: bool = false,
+    ascii_w: bool = false,
+    ascii_posix: bool = false,
+    /// (?aT): [:digit:] and [:xdigit:].
+    ascii_posix_digit: bool = false,
+    /// (?r): no case partners between ASCII and the rest.
+    restrict_case: bool = false,
+    /// (*TURKISH_CASING): i pairs with dotted I, I with dotless i.
+    turkish_case: bool = false,
 };
 
 /// Hashes a list of ranges by value (`CpRange` has padding bits, so its raw
@@ -121,7 +164,7 @@ const RangesContext = struct {
     }
 };
 
-const Parser = struct {
+pub const Parser = struct {
     /// Holds the tree: lives until compilation is done.
     arena: std.mem.Allocator,
     /// Holds a character class while it is built; reset when its node is made.
@@ -179,16 +222,16 @@ const Parser = struct {
         return true;
     }
 
-    fn fail(p: *Parser, err: Error, pos: usize, msg: []const u8) Error {
+    pub fn fail(p: *Parser, err: Error, pos: usize, msg: []const u8) Error {
         p.diag.* = .{ .pos = pos, .message = msg };
         return err;
     }
 
-    fn peek(p: *Parser) ?u8 {
+    pub fn peek(p: *Parser) ?u8 {
         return if (p.pos < p.src.len) p.src[p.pos] else null;
     }
 
-    fn eat(p: *Parser, c: u8) bool {
+    pub fn eat(p: *Parser, c: u8) bool {
         if (p.peek() == c) {
             p.pos += 1;
             return true;
@@ -196,24 +239,24 @@ const Parser = struct {
         return false;
     }
 
-    fn startsWith(p: *Parser, s: []const u8) bool {
+    pub fn startsWith(p: *Parser, s: []const u8) bool {
         return std.mem.startsWith(u8, p.src[p.pos..], s);
     }
 
-    fn node(p: *Parser, n: Node) Error!*const Node {
+    pub fn node(p: *Parser, n: Node) Error!*const Node {
         const ptr = try p.arena.create(Node);
         ptr.* = n;
         return ptr;
     }
 
-    fn enter(p: *Parser) Error!void {
+    pub fn enter(p: *Parser) Error!void {
         p.depth += 1;
         p.deepest = @max(p.deepest, p.depth);
         if (p.depth > p.limits.max_depth)
             return p.fail(error.LimitExceeded, p.pos, "pattern nesting too deep");
     }
 
-    fn leave(p: *Parser) void {
+    pub fn leave(p: *Parser) void {
         p.depth -= 1;
     }
 
@@ -222,22 +265,22 @@ const Parser = struct {
     /// A character class under construction. In byte mode `bytes` holds any
     /// byte. In utf8 mode `bytes` holds only ASCII and `ranges` the scalar
     /// values >= 0x80.
-    const Class = struct {
+    pub const Class = struct {
         bytes: ByteSet = .{},
         ranges: std.ArrayList(ucp.CpRange) = .empty,
     };
 
     /// The scalar value starting at `i` and its length. The pattern was
     /// validated as UTF-8 up front, so decoding cannot fail.
-    fn decodeAt(p: *Parser, i: usize) struct { cp: u21, len: u3 } {
+    pub fn decodeAt(p: *Parser, i: usize) struct { cp: u21, len: u3 } {
         const len = std.unicode.utf8ByteSequenceLength(p.src[i]) catch unreachable;
         const cp = std.unicode.utf8Decode(p.src[i..][0..len]) catch unreachable;
         return .{ .cp = cp, .len = len };
     }
 
     /// A literal scalar value. Outside utf8 mode `cp` is always a byte.
-    fn literalCp(p: *Parser, cp: u21) Error!*const Node {
-        if (p.flags.ignore_case and p.unicode_mode and unicode.enabled and unicode.orbit(cp) != null) {
+    pub fn literalCp(p: *Parser, cp: u21) Error!*const Node {
+        if (p.flags.ignore_case and p.unicode_mode and unicode.enabled and (unicode.orbit(cp) != null or p.flags.turkish_case)) {
             // Case-insensitive: the character and its case variants.
             var cls: Class = .{};
             try p.classAddCp(&cls, cp);
@@ -264,7 +307,7 @@ const Parser = struct {
         return .{ .node = if (p.utf8) try p.literalCp(c) else try p.literal(c), .len = 1 };
     }
 
-    fn classAddRange(p: *Parser, cls: *Class, lo: u21, hi: u21) Error!void {
+    pub fn classAddRange(p: *Parser, cls: *Class, lo: u21, hi: u21) Error!void {
         if (!p.utf8) {
             cls.bytes.addRange(@intCast(lo), @intCast(hi));
             return;
@@ -273,18 +316,18 @@ const Parser = struct {
         if (hi >= 0x80) try cls.ranges.append(p.scratch, .{ .lo = @max(lo, 0x80), .hi = hi });
     }
 
-    fn classAddCp(p: *Parser, cls: *Class, cp: u21) Error!void {
+    pub fn classAddCp(p: *Parser, cls: *Class, cp: u21) Error!void {
         try p.classAddRange(cls, cp, cp);
     }
 
-    fn classUnion(p: *Parser, cls: *Class, other: Class) Error!void {
+    pub fn classUnion(p: *Parser, cls: *Class, other: Class) Error!void {
         cls.bytes.unionWith(other.bytes);
         try cls.ranges.appendSlice(p.scratch, other.ranges.items);
     }
 
     /// Complement. In utf8 mode this is over the scalar values, so `[^a]`
     /// contains every non-ASCII character.
-    fn classInvert(p: *Parser, cls: *Class) Error!void {
+    pub fn classInvert(p: *Parser, cls: *Class) Error!void {
         cls.bytes.invert();
         if (!p.utf8) return;
         var ascii: ByteSet = .{};
@@ -341,7 +384,7 @@ const Parser = struct {
     /// Unicode tables this is simple case folding (so `k` brings in KELVIN
     /// SIGN); otherwise only ASCII letters are folded. Full folding, where one
     /// character folds to several (ß to ss), is not supported.
-    fn classFoldCase(p: *Parser, cls: *Class) Error!void {
+    pub fn classFoldCase(p: *Parser, cls: *Class) Error!void {
         if (!p.unicode_mode or !unicode.enabled) {
             cls.bytes.addAsciiCaseCounterparts();
             return;
@@ -349,20 +392,36 @@ const Parser = struct {
         try ucp.normalize(p.scratch, &cls.ranges);
         // Collect first: adding while scanning would unsort `ranges`.
         var additions: std.ArrayList(u21) = .empty;
+        // Turkish casing: two pairs of their own, apart from the other rows.
+        const turkish = [_][2]u21{ .{ 'i', 0x130 }, .{ 'I', 0x131 } };
+        if (p.flags.turkish_case) for (turkish) |pair| {
+            const ascii: u8 = @intCast(pair[0]);
+            if (cls.bytes.has(ascii) or ucp.containsRange(cls.ranges.items, pair[1])) try additions.appendSlice(p.scratch, &pair);
+        };
         for (0..unicode.orbitCount()) |r| {
             const row = unicode.orbitRow(r);
-            var any = false;
+            if (p.flags.turkish_case and (row[0] == 'I' or row[0] == 'i')) continue;
+            var ascii = false;
+            var other = false;
             for (row) |cp| {
-                if (cp < 0x80) any = any or cls.bytes.has(@intCast(cp)) else any = any or ucp.containsRange(cls.ranges.items, cp);
+                if (cp < 0x80) ascii = ascii or cls.bytes.has(@intCast(cp)) else other = other or ucp.containsRange(cls.ranges.items, cp);
             }
-            if (any) try additions.appendSlice(p.scratch, row);
+            if (p.flags.restrict_case) {
+                // ASCII and non-ASCII members of a row do not bring each other in.
+                for (row) |cp| {
+                    if (if (cp < 0x80) ascii else other) try additions.append(p.scratch, cp);
+                }
+            } else if (ascii or other) try additions.appendSlice(p.scratch, row);
         }
-        for (additions.items) |cp| try p.classAddCp(cls, cp);
+        // A byte-mode class (only .pcre folds one by Unicode) holds no more.
+        for (additions.items) |cp| {
+            if (p.utf8 or cp <= 0xFF) try p.classAddCp(cls, cp);
+        }
     }
 
     /// The node for a finished class. Ends the class: nothing built in
     /// `scratch` may be used after this.
-    fn classNode(p: *Parser, cls: *Class) Error!*const Node {
+    pub fn classNode(p: *Parser, cls: *Class) Error!*const Node {
         defer _ = p.scratch_state.reset(.retain_capacity);
         if (!p.utf8) return p.node(.{ .set = cls.bytes });
         try ucp.normalize(p.scratch, &cls.ranges);
@@ -486,7 +545,7 @@ const Parser = struct {
                 const closed = p.eat('}');
                 // `{,n}` is `{0,n}`; GNU also reads `{,}` as `*`.
                 const open_lower = switch (p.dialect) {
-                    .perl, .oniguruma => has_comma and hi != null,
+                    .perl, .oniguruma, .pcre => has_comma and hi != null,
                     .posix_ere => has_comma,
                     .posix_bre, .rust => false,
                 };
@@ -551,7 +610,7 @@ const Parser = struct {
         return n;
     }
 
-    fn number(p: *Parser) ?u32 {
+    pub fn number(p: *Parser) ?u32 {
         const start = p.pos;
         var v: u64 = 0;
         while (p.peek()) |c| : (p.pos += 1) {
@@ -678,7 +737,7 @@ const Parser = struct {
         }
     }
 
-    fn literal(p: *Parser, c: u8) Error!*const Node {
+    pub fn literal(p: *Parser, c: u8) Error!*const Node {
         if (p.flags.ignore_case and std.ascii.isAlphabetic(c)) {
             var s: ByteSet = .{};
             s.add(c);
@@ -797,11 +856,11 @@ const Parser = struct {
                 },
                 // m and s swap meaning between the dialects.
                 'm' => switch (p.dialect) {
-                    .perl, .posix_ere, .posix_bre, .rust => f.line_anchors = on,
+                    .perl, .posix_ere, .posix_bre, .rust, .pcre => f.line_anchors = on,
                     .oniguruma => f.dot_all = on,
                 },
                 's' => switch (p.dialect) {
-                    .perl, .posix_ere, .posix_bre, .rust => f.dot_all = on,
+                    .perl, .posix_ere, .posix_bre, .rust, .pcre => f.dot_all = on,
                     .oniguruma => return p.fail(error.InvalidPattern, p.pos - 1, "unknown flag 's' in Oniguruma syntax"),
                 },
                 ')' => {
@@ -876,7 +935,7 @@ const Parser = struct {
                     s.addRange('A', 'F');
                 },
                 .rust => return null, // no \h in the Rust syntax
-                .perl, .posix_ere, .posix_bre => {
+                .perl, .posix_ere, .posix_bre, .pcre => {
                     s.add(' ');
                     s.add('\t');
                 },
@@ -1125,7 +1184,7 @@ const Parser = struct {
         return out;
     }
 
-    fn classIntersect(p: *Parser, a: *Class, b: *Class) Error!Class {
+    pub fn classIntersect(p: *Parser, a: *Class, b: *Class) Error!Class {
         try ucp.normalize(p.scratch, &a.ranges);
         try ucp.normalize(p.scratch, &b.ranges);
         var out: Class = .{ .bytes = a.bytes };
@@ -1426,6 +1485,7 @@ pub fn parse(
     utf8: bool,
     unicode_mode: bool,
     limits: Limits,
+    pcre_options: PcreOptions,
     diag: *Diagnostic,
 ) Error!Parsed {
     diag.* = .{};
@@ -1451,6 +1511,11 @@ pub fn parse(
         .flags = .{ .ignore_case = ignore_case, .line_anchors = dialect == .oniguruma, .dot_all = dialect == .posix_ere or dialect == .posix_bre },
         .diag = diag,
     };
+    if (dialect == .pcre) {
+        var x: pcre.Pcre = .{ .p = &p, .utf = utf8, .use_ucp = utf8 and unicode_mode, .dollar_endonly = pcre_options.dollar_endonly };
+        p.flags.ascii_d = pcre_options.ascii_digits;
+        return x.parsePattern(pcre_options.whole);
+    }
     const root = try p.parseAlt();
     if (p.pos < pattern.len) return p.fail(error.InvalidPattern, p.pos, "unmatched ')'");
     if (p.max_backref > p.group_count)
@@ -1463,14 +1528,15 @@ pub fn parse(
 fn stripCaptures(arena: std.mem.Allocator, n: *const Node) Error!*const Node {
     const out = try arena.create(Node);
     out.* = switch (n.*) {
-        .empty, .byte, .any, .set, .cp_set, .assertion => n.*,
-        .backref => return error.Unsupported,
+        .empty, .byte, .any, .set, .cp_set, .assertion, .any_byte => n.*,
+        // What refers to a group, and what acts on the search as a whole.
+        .backref, .call, .cond, .verb, .match_reset, .script_run, .scan => return error.Unsupported,
         .concat => |items| .{ .concat = try stripAll(arena, items) },
         .alt => |items| .{ .alt = try stripAll(arena, items) },
         .repeat => |r| .{ .repeat = .{ .sub = try stripCaptures(arena, r.sub), .min = r.min, .max = r.max, .greed = r.greed } },
         .group => |g| .{ .group = .{ .sub = try stripCaptures(arena, g.sub), .index = null } },
         .atomic => |sub| .{ .atomic = try stripCaptures(arena, sub) },
-        .look => |l| .{ .look = .{ .sub = try stripCaptures(arena, l.sub), .ahead = l.ahead, .negate = l.negate } },
+        .look => |l| .{ .look = .{ .sub = try stripCaptures(arena, l.sub), .ahead = l.ahead, .negate = l.negate, .atomic = l.atomic } },
     };
     return out;
 }
@@ -1496,8 +1562,12 @@ pub fn parseSet(
     diag: *Diagnostic,
 ) Error!Parsed {
     var alts: std.ArrayList(*const Node) = .empty;
+    if (dialect == .pcre) {
+        diag.* = .{ .message = "a set cannot hold .pcre patterns", .pattern = patterns.len };
+        return error.Unsupported;
+    }
     for (patterns, 0..) |pat, i| {
-        const one = parse(arena, gpa, pat, dialect, ignore_case, utf8, unicode_mode, limits, diag) catch |e| {
+        const one = parse(arena, gpa, pat, dialect, ignore_case, utf8, unicode_mode, limits, .{}, diag) catch |e| {
             diag.pattern = i;
             return e;
         };

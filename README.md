@@ -1,6 +1,6 @@
 # regex-zig
 
-A pure-Zig regular-expression library. Syntaxes: Perl, Oniguruma, POSIX ERE and BRE (with the GNU extensions), and the Rust `regex` syntax. Engines: a lazy DFA and a Pike VM (linear time) for ordinary patterns, a bounded backtracker for back-references and look-around, and for patterns too large for the linear-time program (`Regex.isLinearTime()` tells which you got). The linear-time bound is per search; iterating over every match can be quadratic (see `Matches` in `src/ops.zig`). Optional UTF-8 / Unicode matching (`utf8`, with `unicode = false` for ASCII classes over UTF-8), pattern sets, and line-oriented search over memory or a `std.Io.Reader`. Requires Zig 0.17. See `SPEC.md` for the goals and `CHANGELOG.md` for what each release contains.
+A pure-Zig regular-expression library. Syntaxes: Perl, PCRE (as `grep -P` takes it), Oniguruma, POSIX ERE and BRE (with the GNU extensions), and the Rust `regex` syntax. Engines: a lazy DFA and a Pike VM (linear time) for ordinary patterns, a bounded backtracker for back-references and look-around, and for patterns too large for the linear-time program (`Regex.isLinearTime()` tells which you got). The linear-time bound is per search; iterating over every match can be quadratic (see `Matches` in `src/ops.zig`). Optional UTF-8 / Unicode matching (`utf8`, with `unicode = false` for ASCII classes over UTF-8), pattern sets, and line-oriented search over memory or a `std.Io.Reader`. Requires Zig 0.17. See `SPEC.md` for the goals and `CHANGELOG.md` for what each release contains.
 
 ```zig
 const regex = @import("regex");
@@ -53,6 +53,7 @@ Add it to another project with `zig fetch --save` and `b.dependency("regex", .{}
 - `docs/decisions/` — design decisions (UTF-8 matching, matching engines, the resolved open decisions).
 - `docs/compatibility/` — supported constructs and deviations per syntax.
 - `tools/gen_unicode.py` — regenerates `src/unicode_tables.zig` from the Unicode Character Database.
+- `tools/gen_pcre_unicode.py` — regenerates `src/pcre_unicode_tables.zig`, the data of the `.pcre` dialect.
 - `tools/gen_grep_cases.py` — regenerates `src/testdata/grep_cases.txt` from GNU grep.
 
 ## Future work
@@ -63,7 +64,8 @@ Not yet supported; recorded as known limitations in `CHANGELOG.md`.
 - Perl's priority in lazy loops that can match empty, on the linear-time engines.
 - Aho-Corasick (or Teddy) for large literal sets in `RegexSet`.
 - Streaming beyond line-oriented input (matches across reader chunks).
-- Full Unicode case folding (ß to ss) and `\p{Script_Extensions}`.
+- Full Unicode case folding (ß to ss), and `\p{Script_Extensions}` outside
+  `.pcre`.
 - POSIX subexpression rule for group positions in leftmost-longest mode.
 - Faster capture-group and leftmost-longest paths (currently the Pike VM).
 - Differential tests in the suite against ripgrep (or the Rust `regex` crate) and Perl.
@@ -80,5 +82,5 @@ your choice, if you give prominent notice that the program uses regex-zig, and
 include its copyright notice among any the program displays. It comes with no
 warranty. See `LICENSE`. Releases 0.5.0 to 0.7.0 were published under LGPL-2.0-or-later.
 
-`src/unicode_tables.zig` is generated from the Unicode Character Database and
-keeps the Unicode License.
+`src/unicode_tables.zig` and `src/pcre_unicode_tables.zig` are generated from
+the Unicode Character Database and keep the Unicode License.

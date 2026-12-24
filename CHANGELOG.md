@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+- `Dialect.pcre`: PCRE2 pattern syntax as `grep -P` takes it, with `\K`,
+  `\R`, `\X`, recursion and subroutine calls, conditionals, branch reset,
+  backtracking verbs, variable-length and non-atomic look-around, script runs,
+  scan substring, and the PCRE2 property names (Script_Extensions, Bidi_Class
+  and binary properties). `docs/compatibility/pcre.md` lists what differs.
+- `Options.pcre` (`PcreOptions`: `dollar_endonly`, `ascii_digits`, `whole`)
+  and `Whole`.
+
+`Dialect` has a new member: an exhaustive `switch` over it needs a prong for
+`.pcre`. The other dialects behave as before.
+
 ## 0.8.0
 
 - License changed to `LGPL-2.1-or-later WITH Simple-Library-Usage-exception`.

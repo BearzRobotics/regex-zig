@@ -22,6 +22,13 @@ pub fn check(a: ast.Assertion, hay: []const u8, pos: usize, search_start: usize,
         .word_start => !wordBefore(hay, pos, unicode_mode) and wordAfter(hay, pos, unicode_mode),
         .word_end => wordBefore(hay, pos, unicode_mode) and !wordAfter(hay, pos, unicode_mode),
         .search_start => pos == search_start,
+        .ucp_boundary => ucpWordBefore(hay, pos) != ucpWordAfter(hay, pos),
+        .ucp_not_boundary => ucpWordBefore(hay, pos) == ucpWordAfter(hay, pos),
+        .ascii_boundary => wordBefore(hay, pos, false) != wordAfter(hay, pos, false),
+        .ascii_not_boundary => wordBefore(hay, pos, false) == wordAfter(hay, pos, false),
+        .latin1_boundary => latin1Word(hay, pos, 1) != latin1Word(hay, pos, 0),
+        .latin1_not_boundary => latin1Word(hay, pos, 1) == latin1Word(hay, pos, 0),
+        .inner_line_start => pos == 0 or (pos < hay.len and hay[pos - 1] == '\n'),
     };
 }
 
@@ -61,4 +68,21 @@ fn wordAfter(hay: []const u8, pos: usize, unicode_mode: bool) bool {
     if (!unicode_mode or hay[pos] < 0x80) return ByteSet.isWordByte(hay[pos]);
     const d = decodeAt(hay, pos) orelse return false;
     return unicode.isWord(d.cp);
+}
+
+/// The character before `pos`; invalid UTF-8 is not a word character.
+fn ucpWordBefore(hay: []const u8, pos: usize) bool {
+    const d = decodeBefore(hay, pos) orelse return false;
+    return unicode.isUcpWord(d.cp);
+}
+
+fn ucpWordAfter(hay: []const u8, pos: usize) bool {
+    const d = decodeAt(hay, pos) orelse return false;
+    return unicode.isUcpWord(d.cp);
+}
+
+/// Whether the byte `back` before `pos` is a word character as a code point.
+fn latin1Word(hay: []const u8, pos: usize, back: usize) bool {
+    if (pos < back or pos - back >= hay.len) return false;
+    return unicode.isUcpWord(hay[pos - back]);
 }
